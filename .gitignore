@@ -19,3 +19,6 @@ cache/
 exports/
 user_data_tiktok.json
 *.zip
+
+# R leftovers
+.Rhistory
