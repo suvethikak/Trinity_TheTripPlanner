@@ -1,0 +1,141 @@
+"""The Parser: form + free text -> TripRequest, or a short list of what is missing.
+
+The model only reads the request (ParsedRequest, structured output). Code then decides: form fields
+win over the model's reading, a home currency defaults to USD with a note, dates and the
+destination are checked, and the destination must exist in Open-Meteo's gazetteer (the same lookup
+Weather uses). A trip that cannot be briefed stops here, before any sub-agent spends a call."""
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+
+from agents import Agent, RunContextWrapper, Runner
+
+from http_cache import NotFound, Unavailable
+from llm import MODEL, SETTINGS
+from schemas import ParsedRequest, TripRequest
+from subagents.weather import geocode
+
+MAX_TRIP_DAYS = 30
+DEFAULT_HOME_CURRENCY = "USD"
+CURRENCY = re.compile(r"^[A-Z]{3}$")
+COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
+
+
+@dataclass
+class Parsed:
+    """What parsing produced: a request to brief, or the problems that stop it, plus notes for the reader."""
+
+    request: TripRequest | None = None
+    problems: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+def parser_instructions(ctx: RunContextWrapper[date], agent: Agent) -> str:
+    """Dynamic: the Parser needs today's date to read "next Friday" or "in March"."""
+    today = ctx.context
+    return f"""\
+Read a traveler's form and free-text request. Today is {today.isoformat()} ({today:%A}).
+
+- destination: the city or region from the form, or else from the request. Leave it empty if
+  neither names a place. Fill country, country_code, and local_currency for it.
+- Dates: use the form's dates when given. Otherwise read them from the request, resolving words
+  like "next weekend" or "March 3 to 7" against today (the next such date, never a past one). If
+  the request gives a length but no end ("5 days in May starting the 4th"), set trip_days. Never
+  invent dates the traveler did not give: leave them empty.
+- home_currency: the form's, else one the request states or clearly implies ("I live in London"
+  -> GBP). Leave it empty otherwise. Write currency codes in ISO 4217 ("dollars" from the US -> USD).
+- Copy the request text word for word, and list any specific places and interests it names."""
+
+
+parser = Agent(
+    name="Parser",
+    instructions=parser_instructions,
+    model=MODEL,
+    model_settings=SETTINGS,
+    output_type=ParsedRequest,
+)
+
+
+def _code(value: str | None) -> str:
+    return (value or "").strip().upper()
+
+
+def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
+    """Merge the form over the model's reading, fill defaults, and check everything. No I/O."""
+    out = Parsed()
+    # The model's reading first: it turns "Kyoto, Japan" into "Kyoto"
+    destination = (parsed.destination or form.get("destination") or "").strip()
+    start = form.get("start_date") or parsed.start_date
+    end = form.get("end_date") or parsed.end_date
+    if start and not end and parsed.trip_days:
+        end = start + timedelta(days=parsed.trip_days - 1)
+
+    if not destination:
+        out.problems.append("Where are you going? Name a city or region.")
+    elif not COUNTRY_CODE.match(_code(parsed.country_code)) or not parsed.country:
+        out.problems.append(f"Which country is {destination} in? Add it, e.g. '{destination}, Japan'.")
+
+    if not start and not end:
+        out.problems.append("When is the trip? Give a start and an end date.")
+    elif not start:
+        out.problems.append("When does the trip start?")
+    elif not end:
+        out.problems.append("When does the trip end? Give an end date or the number of days.")
+    elif end < start:
+        out.problems.append(f"The end date {end} is before the start date {start}.")
+    elif start < today:
+        out.problems.append(f"The trip starts on {start}, which has passed. Pick dates from today on.")
+    elif (end - start).days + 1 > MAX_TRIP_DAYS:
+        out.problems.append(f"The trip is {(end - start).days + 1} days; briefings cover at most {MAX_TRIP_DAYS}.")
+
+    home = _code(form.get("home_currency")) or _code(parsed.home_currency)
+    if not CURRENCY.match(home):
+        given = f" ('{home}' is not a currency code)" if home else ""
+        out.notes.append(f"No home currency was given{given}, so money is shown against {DEFAULT_HOME_CURRENCY}.")
+        home = DEFAULT_HOME_CURRENCY
+    local = _code(parsed.local_currency)
+    if destination and not CURRENCY.match(local):
+        out.problems.append(f"Which currency is used in {destination}?")
+
+    if not out.problems:
+        out.request = TripRequest(
+            destination=destination, country=parsed.country, country_code=_code(parsed.country_code),
+            start_date=start, end_date=end, home_currency=home, local_currency=local,
+            places=parsed.places, request_text=form.get("request") or parsed.request_text,
+            interests=parsed.interests,
+        )
+    return out
+
+
+async def check_destination(out: Parsed) -> Parsed:
+    """The destination must be a place Open-Meteo knows in that country. If Open-Meteo is down, go on:
+    Weather will say so."""
+    request = out.request
+    if request is None:
+        return out
+    try:
+        place = await geocode(request.destination, request.country_code)
+    except Unavailable:
+        return out
+    except NotFound:
+        place = None
+    if place is None:
+        out.problems.append(f"I could not find {request.destination} in {request.country}. "
+                            "Check the spelling, or name the nearest city.")
+        out.request = None
+    return out
+
+
+async def parse_trip(form: dict, hooks=None, today: date | None = None) -> Parsed:
+    """Run the Parser (one model call), then the code checks. form dates are date objects or None."""
+    today = today or date.today()
+    shown = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in form.items() if v}
+    result = await Runner.run(parser, json.dumps(shown), context=today, hooks=hooks)
+    return await check_destination(finalize(result.final_output, form, today))
+
+
+def needs_more(problems: list[str]) -> str:
+    """The page's answer when a trip cannot be briefed yet."""
+    return "## I need a bit more to brief this trip\n\n" + "\n".join(f"- {p}" for p in problems)

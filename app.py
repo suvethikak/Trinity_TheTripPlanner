@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from context_panel import AgentContexts, PanelHooks, add_context_panel
 from holidays import load_holidays
 from llm import MODEL, SETTINGS
+from request_parser import needs_more, parse_trip
 from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import guide_agent
 from subagents.money import money_agent
@@ -41,20 +42,6 @@ class TripRun:
     places: PlacesFindings | None = None
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
-
-
-# --- The parser: form + free text -> TripRequest, before holidays and the fan-out ---
-
-parser = Agent(
-    name="Parser",
-    instructions="""\
-Turn the traveler's form and request into a trip request. Keep the form's destination, dates, and
-home currency. Fill in the destination's country name, country code, and local currency, copy the request text
-word for word, and list any specific places and interests the request names.""",
-    model=MODEL,
-    model_settings=SETTINGS,
-    output_type=TripRequest,
-)
 
 
 # --- Sub-agent tools: one per sub-agent, each runs once per trip ---
@@ -160,10 +147,21 @@ lead = Agent(
     tools=[weather, money, guide, places],
 )
 
+SLOTS = {"weather": weather_agent, "money": money_agent, "guide": guide_agent, "places": places_agent}
+
+
+def fanout_turns(raw_responses) -> list[list[str]]:
+    """The sub-agent tools the Lead called in each of its model turns, e.g. [["weather", "money", ...], []]."""
+    return [[item.name for item in r.output if getattr(item, "type", None) == "function_call" and item.name in SLOTS]
+            for r in raw_responses]
+
+
 async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
-    # 1. Parse: the form and free text become a TripRequest (structured output)
-    parsed = await Runner.run(parser, json.dumps(form), hooks=hooks)
-    trip = TripRun(hooks=hooks, request=parsed.final_output)
+    # 1. Parse: the Parser reads the request (structured output), code fills gaps or asks for more
+    parsed = await parse_trip(form, hooks)
+    if parsed.request is None:
+        return needs_more(parsed.problems)
+    trip = TripRun(hooks=hooks, request=parsed.request)
 
     # 2. Holidays: fetched in code, before the fan-out
     trip.holidays, trip.holiday_facts = await load_holidays(trip.request)
@@ -171,12 +169,20 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
     # 3. Fan out: the Lead sends all four sub-agents in one turn
     holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])
     prompt = f"Trip: {trip.request.model_dump_json()}\nHolidays: {holidays}"
-    await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
+    result = await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
+    turns = [t for t in fanout_turns(result.raw_responses) if t]
+    # Code checks the fan-out: any sub-agent the Lead skipped runs now, all at once
+    skipped = [slot for slot in SLOTS if slot not in trip.called]
+    print("lead:", json.dumps({"fanout_turns": turns, "one_turn": len(turns) == 1 and not skipped,
+                               "skipped": skipped}), flush=True)
+    wrapper = RunContextWrapper(context=trip)
+    await asyncio.gather(*(send(wrapper, SLOTS[slot], slot, "The traveler's request") for slot in skipped))
 
     # 4. Write: the Writer sees only the request and the facts, cites them by ID; code checks with one retry
     briefing = await write_briefing(trip.request, groups_of(trip), hooks)
     print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
-    return briefing.markdown
+    notes = "".join(f"_{n}_\n\n" for n in parsed.notes)
+    return notes + briefing.markdown
 
 
 # --- FastAPI App ---
@@ -196,8 +202,16 @@ def index():
     return FileResponse(HERE / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+def as_date(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
 @app.get("/run")
-async def run(destination: str, start_date: date, end_date: date, home_currency: str, request: str):
+async def run(destination: str = "", start_date: str = "", end_date: str = "", home_currency: str = "",
+              request: str = ""):
     """Brief one trip and stream what happens as Server-Sent Events."""
     run_id = str(uuid.uuid4())
     sessions[run_id] = AgentContexts()
@@ -206,10 +220,11 @@ async def run(destination: str, start_date: date, end_date: date, home_currency:
 
     async def work():
         try:
+            # Every field may be empty: the Parser reads the request, and code asks for what is missing
             form = {
                 "destination": destination,
-                "start_date": start_date.isoformat(),
-                "end_date": end_date.isoformat(),
+                "start_date": as_date(start_date),
+                "end_date": as_date(end_date),
                 "home_currency": home_currency,
                 "request": request,
             }

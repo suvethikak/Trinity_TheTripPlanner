@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Dates only in the request text",
+    "form": {"destination": "Lisbon", "start_date": null, "end_date": null, "home_currency": "USD",
+             "request": "Lisbon from March 3 to March 7, 2027. Pastries and trams."},
+    "expect": {"start_date": "2027-03-03", "end_date": "2027-03-07", "country_code": "PT", "local_currency": "EUR"}
+  },
+  {
+    "name": "No dates anywhere: ask, never guess",
+    "form": {"destination": "Barcelona", "start_date": null, "end_date": null, "home_currency": "USD",
+             "request": "Somewhere warm, beaches and tapas, sometime soon."},
+    "expect": {"problem": "When is the trip"}
+  },
+  {
+    "name": "Unknown city: stop before the fan-out",
+    "form": {"destination": "Zzyzxqville", "start_date": "2027-03-01", "end_date": "2027-03-04", "home_currency": "USD",
+             "request": "Museums."},
+    "expect": {"problem_any": ["could not find", "Which country"]}
+  },
+  {
+    "name": "No home currency, but implied by the request",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "",
+             "request": "I live in London. Temples and food in Kyoto."},
+    "expect": {"home_currency": "GBP", "local_currency": "JPY", "country_code": "JP", "no_notes": true}
+  }
+]

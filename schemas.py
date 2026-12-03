@@ -21,6 +21,23 @@ class TripRequest(BaseModel):
     interests: list[str] = Field(default_factory=list, description="Interests the traveler named, e.g. 'food'")
 
 
+class ParsedRequest(BaseModel):
+    """The Parser's raw reading of the form and request. Anything the traveler did not give stays
+    empty: code fills defaults, checks the result, and builds the TripRequest (or asks for more)."""
+
+    destination: str | None = Field(None, description="City or region the traveler named, e.g. 'Kyoto'; empty if none")
+    country: str | None = Field(None, description="Its country's common English name, e.g. 'Japan'; empty if unsure")
+    country_code: str | None = Field(None, description="ISO 3166-1 alpha-2 code, e.g. 'JP'; empty if unsure")
+    start_date: date | None = Field(None, description="First trip day, only if the traveler gave it")
+    end_date: date | None = Field(None, description="Last trip day, only if the traveler gave it")
+    trip_days: int | None = Field(None, description="Trip length in days, only if given without an end date")
+    home_currency: str | None = Field(None, description="Traveler's ISO 4217 code, only if given or clearly implied")
+    local_currency: str | None = Field(None, description="ISO 4217 code used at the destination, e.g. 'JPY'")
+    places: list[str] = Field(default_factory=list, description="Specific places the traveler named")
+    request_text: str = Field("", description="The traveler's request, word for word")
+    interests: list[str] = Field(default_factory=list, description="Interests the traveler named, e.g. 'food'")
+
+
 class Holiday(BaseModel):
     date: date
     name: str
