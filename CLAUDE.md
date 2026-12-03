@@ -43,7 +43,7 @@ Places sub-agent (subagents/places.py, still a stub; agreed with Person A) works
 2. Request places: find in OSM the places the traveler named (`TripRequest.places`), plus places matching their interests (`TripRequest.interests`, e.g. "museums", "bakeries") by mapping each interest to OSM tags and querying Overpass around the destination. This replaces the plan's stretch goal of picking interest places from Wikivoyage in the Guide sub-agent.
 - For every place, read `opening_hours` and produce one `ClosureStatus` per place per holiday (match regional holidays via `Place.region`). Facts use the P prefix.
 
-Current state: holidays.py and every sub-agent tool return stub data shaped like the real APIs; replace one stub at a time, keeping the output shape. The Writer still has the class example's link-citing prompt: the fact-ID check and one retry are not built yet.
+Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places is still a stub returning data shaped like the real APIs; replace it keeping the output shape.
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
