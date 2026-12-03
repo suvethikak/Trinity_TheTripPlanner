@@ -25,7 +25,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import GuideFindings, TripRequest  # noqa: E402
 import subagents.guide as guide_module  # noqa: E402
-from subagents.guide import MAX_FACTS, finish_guide, guide_agent  # noqa: E402
+from subagents.guide import _ABOUT_ARTICLES, MAX_FACTS, finish_guide, guide_agent  # noqa: E402
 
 from evals.record import LAST, capture, guarded, save  # noqa: E402
 
@@ -47,7 +47,8 @@ def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
     """Every failed check, as a sentence. Empty means the case passed."""
     fails, expect = [], case["expect"]
     ids = [f.id for f in out.facts]
-    tips = len(ids) - bool(data["notes"])  # the note code adds as G1 doesn't count
+    has_note = bool(out.facts) and bool(_ABOUT_ARTICLES.search(out.facts[0].text))
+    tips = len(ids) - has_note  # the note code adds as G1 doesn't count
     if ids != [f"G{i}" for i in range(1, len(ids) + 1)] or not 3 <= tips <= MAX_FACTS:
         fails.append(f"fact ids should be G1..Gn with 3 to {MAX_FACTS} facts besides any note, got {ids}")
     urls = {s["source"].split(" ")[0]: s["text"] for s in data["sections"].values()}
@@ -69,10 +70,11 @@ def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
             fails.append(f"no fact cites {anchor.replace('_', ' ')}")
     if data["destination_article"] != expect["destination_article"]:
         fails.append(f"expected the {expect['destination_article']} article, the tool used {data['destination_article']}")
-    if bool(data["notes"]) != expect["fallback_stated"]:
-        fails.append(f"expected notes={expect['fallback_stated']}, the tool gave {data['notes']}")
+    fallback = bool(data["notes"] or data["from_country"])
+    if fallback != expect["fallback_stated"]:
+        fails.append(f"expected a fallback={expect['fallback_stated']}, the tool gave {data['notes']}, {data['from_country']}")
     text = " ".join(f.text for f in out.facts).lower()
-    if data["notes"] and not any(w in text for w in FALLBACK_WORDS):
+    if fallback and not any(w in text for w in FALLBACK_WORDS):
         fails.append("no fact states the tool's note about a missing article or section")
     return fails
 
