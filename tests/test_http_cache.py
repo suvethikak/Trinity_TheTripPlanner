@@ -38,7 +38,7 @@ def test_rate_limit_is_retried_then_succeeds(monkeypatch):
 
 
 def test_persistent_rate_limit_is_unavailable_not_notfound(monkeypatch):
-    calls, _ = fake_client(monkeypatch, [429, 429, 429])
+    calls, _ = fake_client(monkeypatch, [429] * (http_cache.RETRIES + 1))
     with pytest.raises(http_cache.Unavailable):
         get()
     assert len(calls) == http_cache.RETRIES + 1

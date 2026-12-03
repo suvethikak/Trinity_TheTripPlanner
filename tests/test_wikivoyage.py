@@ -2,7 +2,10 @@
 
 import asyncio
 
+import pytest
+
 import wikivoyage
+from http_cache import Unavailable
 
 ARTICLE = """Intro text.
 
@@ -74,3 +77,37 @@ def test_subsections_by_keyword_any_depth_without_parent_text():
 def test_subsections_skip_and_word_start_only():
     found = wikivoyage.find_subsections(ARTICLE, "Buy", ("atm", "ping"), skip=("Money",))
     assert found == {}  # ATMs is inside Money; "ping" is not at a word start in "Shopping"
+
+
+def test_article_is_fetched_once_even_when_asked_at_the_same_time(monkeypatch):
+    calls = []
+
+    async def get_json(url, params=None):
+        calls.append(params["titles"])
+        await asyncio.sleep(0)
+        return {"query": {"pages": [{"title": "Japan", "extract": "== Buy ==\nYen."}]}}
+
+    monkeypatch.setattr(wikivoyage, "get_json", get_json)
+
+    async def both():
+        return await asyncio.gather(wikivoyage.fetch_article("Japan"), wikivoyage.fetch_article("Japan"))
+
+    a, b = asyncio.run(both())
+    assert a == b == ("Japan", "== Buy ==\nYen.")
+    assert calls == ["Japan"]
+
+
+def test_failed_fetch_is_tried_again(monkeypatch):
+    calls = []
+
+    async def get_json(url, params=None):
+        calls.append(1)
+        if len(calls) == 1:
+            raise Unavailable("429")
+        return {"query": {"pages": [{"title": "Japan", "extract": "Text."}]}}
+
+    monkeypatch.setattr(wikivoyage, "get_json", get_json)
+    with pytest.raises(Unavailable):
+        asyncio.run(wikivoyage.fetch_article("Japan"))
+    assert asyncio.run(wikivoyage.fetch_article("Japan")) == ("Japan", "Text.")
+    assert len(calls) == 2

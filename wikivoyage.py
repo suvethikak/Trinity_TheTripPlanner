@@ -2,6 +2,7 @@
 Money and Guide both use it. Fixed sections looked up by heading, no semantic search.
 Wikivoyage text is CC BY-SA 4.0: cite ARTICLE_URL with every fact taken from it."""
 
+import asyncio
 import re
 
 from http_cache import get_json
@@ -13,8 +14,28 @@ LICENSE = "CC BY-SA 4.0"
 _HEADING = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$", re.MULTILINE)
 
 
+# Articles fetched in this process, by title: Money and Guide both read the country article, often
+# at the same moment, and Wikivoyage rate-limits repeat requests. Concurrent callers share one
+# fetch; an error is not kept, so the next call tries again.
+_articles: dict[str, asyncio.Task] = {}
+
+
 async def fetch_article(title: str) -> tuple[str, str] | None:
     """The article's resolved title and its plain text, or None if there is no such article."""
+    task = _articles.get(title)
+    if task is None or (task.done() and task.exception() is not None):
+        task = _articles[title] = asyncio.ensure_future(_fetch_article(title))
+    if task.done():
+        return task.result()
+    try:
+        return await asyncio.shield(task)
+    except Exception:
+        if _articles.get(title) is task:
+            del _articles[title]
+        raise
+
+
+async def _fetch_article(title: str) -> tuple[str, str] | None:
     data = await get_json(
         API,
         {

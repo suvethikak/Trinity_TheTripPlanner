@@ -14,9 +14,10 @@ CACHE_DIR = Path(__file__).parent / ".cache"
 HEADERS = {"User-Agent": "TripBriefingAgent/0.1 (student class project)"}
 
 
-# A rate limit (429) or server error (5xx) is retried this many times before giving up.
-RETRIES = 2
-MAX_WAIT_SECONDS = 5
+# A rate limit (429) or server error (5xx) is retried this many times before giving up, waiting
+# 1, 2, 4, then 8 s (or the API's Retry-After, up to MAX_WAIT_SECONDS).
+RETRIES = 4
+MAX_WAIT_SECONDS = 10
 
 
 class NotFound(Exception):
