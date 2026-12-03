@@ -1,8 +1,21 @@
-.cache/
+# Python
 __pycache__/
 *.pyc
-.DS_Store
-.env
-.env.*
 .venv/
 .pytest_cache/
+
+# macOS
+.DS_Store
+
+# Secrets
+.env
+.env.*
+
+# API result caches
+.cache/
+cache/
+
+# Private data: never commit real TikTok or Instagram exports or their caches
+exports/
+user_data_tiktok.json
+*.zip
