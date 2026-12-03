@@ -18,6 +18,7 @@ from subagents.guide import guide_agent
 from subagents.money import money_agent
 from subagents.places import places_agent
 from subagents.weather import weather_agent
+from writer import groups_of, log_line, write_briefing
 
 # Traces upload to OpenAI by default, which needs an OpenAI key. We're on Gemini.
 set_tracing_disabled(True)
@@ -127,23 +128,6 @@ You lead a trip briefing team. You get a parsed trip request and its public holi
     tools=[weather, money, guide, places],
 )
 
-# --- The writer: one call, after the fan-out ends ---
-
-writer = Agent(
-    name="Writer",
-    instructions="""\
-Write a short report in markdown that answers the question, using only the findings you're given.
-
-- Start with a one-paragraph answer, then a section per part of the question.
-- Keep the links: end every sentence that states a fact with the link from its finding.
-- If the findings don't answer part of the question, say so.
-- Write plain, specific sentences. Don't claim more significance than the findings do: no
-  "profoundly", "pivotal", "paving the way", or "it is worth noting".""",
-    model=MODEL,
-    model_settings=SETTINGS,
-)
-
-
 async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
     # 1. Parse: the form and free text become a TripRequest (structured output)
     parsed = await Runner.run(parser, json.dumps(form), hooks=hooks)
@@ -157,14 +141,10 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
     prompt = f"Trip: {trip.request.model_dump_json()}\nHolidays: {holidays}"
     await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
 
-    # 4. Write: one call, outside the loop. The Writer sees only the request and the findings.
-    findings = [f"## Holidays\n{json.dumps([f.model_dump() for f in trip.holiday_facts])}"]
-    for name in ("weather", "money", "guide", "places"):
-        result = getattr(trip, name)
-        findings.append(f"## {name.title()}\n{result.model_dump_json() if result else 'No findings.'}")
-    prompt = f"Question: {trip.request.request_text}\n\nFindings:\n\n" + "\n\n---\n\n".join(findings)
-    report = await Runner.run(writer, prompt, hooks=hooks)
-    return str(report.final_output)
+    # 4. Write: the Writer sees only the request and the facts, cites them by ID; code checks with one retry
+    briefing = await write_briefing(trip.request, groups_of(trip), hooks)
+    print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
+    return briefing.markdown
 
 
 # --- FastAPI App ---
