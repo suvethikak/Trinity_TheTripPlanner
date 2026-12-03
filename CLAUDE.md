@@ -56,7 +56,6 @@ Current state: holidays.py and every sub-agent tool return stub data shaped like
 - Never commit secrets, API keys, .env files, or real TikTok or Instagram exports.
 - Real TikTok and Instagram exports contain private data. Only the favorites/saved list (link + date) may be kept; discard everything else immediately and never log it.
 - Ask before adding new dependencies or changing project structure.
-- The first git commit is the unmodified class example. CLAUDE.md and every change come in later commits.
 
 ## Cost rules (Gemini calls spend our GCP credits)
 - Unit tests never call Gemini: mock or stub the model.
@@ -88,7 +87,7 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Sub-agents: Weather, Money, Guide (Person A); Places with TikTok and Instagram saves, interest search, and the closure check (Person B).
 - Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry.
 - Holidays are fetched in code before the fan-out.
-- Base: the class's wikipedia-deep-research example; the first commit is the unmodified example.
+- Base: the class's wikipedia-deep-research example.
 - The Writer's fact-ID check and retry are adapted from Person A's MLB project.
 
 ## Ownership
