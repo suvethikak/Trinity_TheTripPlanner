@@ -30,7 +30,9 @@ from evals.record import capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
-MONEY_WORDS = re.compile(r"\b(tip|tips|tipping|atms?|credit cards?|debit cards?|exchange rates?|cash)\b", re.IGNORECASE)
+# "tips" alone also matches food ("beef tips"), so only the money senses of tip count.
+MONEY_WORDS = re.compile(r"\b(tipping|tipped|to tip|tips? (?:of|are|is)|gratuit\w*|atms?|credit cards?|debit cards?|exchange rates?|cash)\b",
+                         re.IGNORECASE)
 FALLBACK_WORDS = ("no article", "has no", "does not mention", "comes from", "missing", "instead")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
