@@ -157,12 +157,12 @@ def test_finish_adds_the_note_as_g1_citing_the_country_section():
     assert out.facts[1].text == "Take the bus."
 
 
-def test_finish_drops_a_restated_note_and_keeps_five_facts():
+def test_finish_drops_a_restated_note_and_keeps_five_facts_besides_the_note():
     out = guide.finish_guide(
         _facts("The Kyoto article lacks Stay safe; Wikivoyage's Japan article is used.", "A", "B", "C", "D", "E"),
         KYOTO_DATA,
     )
-    assert [f.text for f in out.facts] == [KYOTO_DATA["notes"][0], "A", "B", "C", "D"]
+    assert [f.text for f in out.facts] == [KYOTO_DATA["notes"][0], "A", "B", "C", "D", "E"]
 
 
 def test_finish_without_notes_only_caps_and_renumbers():

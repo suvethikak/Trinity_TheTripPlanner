@@ -27,3 +27,18 @@ SETTINGS = ModelSettings(
     extra_args={"vertex_project": PROJECT, "vertex_location": "global", "timeout": 90, "num_retries": 0},
     retry=RETRY,
 )
+
+
+# Each sub-agent's tool returns the same data on every call (it reads the trip from the run), so a
+# second call can't help: it is told to answer instead. One Weather eval run hit the 6-turn limit.
+REPEAT_CALL = "You already have this tool's data from your first call. Do not call it again: give your answer now."
+
+
+def first_call(ctx, tool: str) -> bool:
+    """Count a call of `tool` on the run (ctx.context.tool_calls) and say whether it is the first."""
+    calls = getattr(ctx.context, "tool_calls", None)
+    if calls is None:
+        calls = {}
+        setattr(ctx.context, "tool_calls", calls)
+    calls[tool] = calls.get(tool, 0) + 1
+    return calls[tool] == 1

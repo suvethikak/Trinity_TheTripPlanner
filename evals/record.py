@@ -14,6 +14,8 @@ from pathlib import Path
 from llm import MODEL, SUBAGENT_MODEL
 
 RESULTS = Path(__file__).parent / "results"
+# Extra facts about the last case (its tool calls), set by the runner; save() writes and clears it.
+LAST = {}
 RUN_ID = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
@@ -41,8 +43,10 @@ def save(suite: str, case: str, fails: list[str], **extra) -> None:
         "case": case,
         "passed": not fails,
         "fails": fails,
+        **LAST,
         **extra,
     }
+    LAST.clear()
     with open(RESULTS / f"{suite}.jsonl", "a") as f:
         f.write(json.dumps(line, ensure_ascii=False) + "\n")
 

@@ -13,7 +13,7 @@ import re
 from agents import Agent, RunContextWrapper, function_tool
 
 from http_cache import NotFound, Unavailable
-from llm import SETTINGS, SUBAGENT_MODEL
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
 from schemas import Fact, GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
 
@@ -119,12 +119,17 @@ async def gather_guide(request: TripRequest) -> dict:
 @function_tool
 async def get_guide_sections(ctx: RunContextWrapper) -> str:
     """Get the destination's Wikivoyage sections: Get around, Eat, Stay safe, and Respect."""
+    if not first_call(ctx, "get_guide_sections"):
+        return REPEAT_CALL
     data = await gather_guide(ctx.context.request)
     ctx.context.guide_data = data  # finish_guide adds its notes after the agent answers
     # Real characters, not \u00e9 escapes: given escapes, the model wrote HTML entities (Sacr&#233;-C&#339;ur).
     return json.dumps(data, ensure_ascii=False)
 
 
+# Facts from the model, not counting the note code adds as G1. Limits are a judgment call (keep
+# the briefing short), not a technical need: if eval results (the "facts" count in
+# evals/results/*.jsonl) show a sub-agent often wanting more, raise its limit. Money allows 6.
 MAX_FACTS = 5
 # A fact that restates a note talks about Wikivoyage's articles, not the destination.
 _ABOUT_ARTICLES = re.compile(r"wikivoyage|\barticle\b", re.IGNORECASE)
@@ -140,16 +145,18 @@ def _note_source(data: dict) -> str:
 
 
 def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
-    """The tool's notes as G1, then the model's facts (any that restate a note dropped), at most
-    MAX_FACTS in all, numbered G1, G2, ..., with any HTML entity the model wrote turned back into
+    """The tool's notes as G1, then the model's facts (any that restate a note dropped, at most
+    MAX_FACTS of them), numbered G1, G2, ..., with any HTML entity the model wrote turned back into
     its character."""
     facts = list(findings.facts)
     notes = (data or {}).get("notes") or []
     if notes:
         facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
+    facts = facts[:MAX_FACTS]
+    if notes:
         facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data)))
     return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}", "text": html.unescape(f.text)})
-                                for i, f in enumerate(facts[:MAX_FACTS], 1)])
+                                for i, f in enumerate(facts, 1)])
 
 
 guide_agent = Agent(
@@ -161,7 +168,7 @@ Return 3 to 5 facts a traveler needs, never more than 5, with ids G1, G2, ... Ea
 "source" of the section it came from, copied exactly. Sections can come from different articles
 (Stay safe from the country article, say), so never build a source URL yourself.
 If the tool gives notes (a missing article or a missing section), don't state them: code adds
-them as G1, so give at most 4 facts then.
+them as G1, on top of your facts.
 Cover getting around and staying safe first, then eating and local customs; favor what the Focus
 asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name, a
 dish or eating custom.

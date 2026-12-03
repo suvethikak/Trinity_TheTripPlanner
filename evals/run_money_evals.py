@@ -25,7 +25,7 @@ from schemas import MoneyFindings, TripRequest  # noqa: E402
 import subagents.money as money_module  # noqa: E402
 from subagents.money import money_agent  # noqa: E402
 
-from evals.record import capture, guarded, save  # noqa: E402
+from evals.record import LAST, capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -42,8 +42,8 @@ def check(case: dict, out: MoneyFindings, rate: dict, advice: dict) -> list[str]
     fails, expect = [], case["expect"]
     text = " ".join(f.text for f in out.facts).lower()
     ids = [f.id for f in out.facts]
-    if ids != [f"M{i}" for i in range(1, len(ids) + 1)] or not 3 <= len(ids) <= 5:
-        fails.append(f"fact ids should be M1..Mn with 3 to 5 facts, got {ids}")
+    if ids != [f"M{i}" for i in range(1, len(ids) + 1)] or not 3 <= len(ids) <= 6:
+        fails.append(f"fact ids should be M1..Mn with 3 to 6 facts, got {ids}")
     for f in out.facts:
         if "frankfurter" not in f.source.lower() and "wikivoyage" not in f.source.lower():
             fails.append(f"{f.id} cites an unknown source: {f.source}")
@@ -73,9 +73,13 @@ async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
     start = date.today() + timedelta(days=30)
     request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=4),
                           request_text=f"Trip to {case['trip']['destination']}.")
+    run = EvalRun(request)
     with capture(money_module, "gather_money") as seen:
-        result = await Runner.run(money_agent, f"Trip: {request.model_dump_json()}\nFocus: money",
-                                  context=EvalRun(request), max_turns=6)
+        try:
+            result = await Runner.run(money_agent, f"Trip: {request.model_dump_json()}\nFocus: money",
+                                      context=run, max_turns=6)
+        finally:
+            LAST["tool_calls"] = getattr(run, "tool_calls", {})  # a repeat call shows here
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     rate, advice = seen["result"]["rate"], seen["result"]["money_advice"]
@@ -93,7 +97,7 @@ async def main():
         fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
-            save("money", case["name"], fails)
+            save("money", case["name"], fails, facts=len(out.facts) if out else None)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

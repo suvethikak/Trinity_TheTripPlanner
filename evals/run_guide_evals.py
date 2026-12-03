@@ -3,7 +3,7 @@ Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): as
 
     uv run python evals/run_guide_evals.py --limit 4 [--save]
 
-Checks: facts are G1, G2, ... (3 to 5), each cites one of the section URLs the tool returned,
+Checks: facts are G1, G2, ... (3 to 5, plus the note as G1 when there is one), each cites one of the section URLs the tool returned,
 getting around and staying safe are covered, nothing about money (Money covers it), every number in
 a fact appears in the section it cites (a cheap check for made-up details), the right article was
 used, and a fallback to the country article is stated when one happened. The findings checked are
@@ -25,9 +25,9 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import GuideFindings, TripRequest  # noqa: E402
 import subagents.guide as guide_module  # noqa: E402
-from subagents.guide import finish_guide, guide_agent  # noqa: E402
+from subagents.guide import MAX_FACTS, finish_guide, guide_agent  # noqa: E402
 
-from evals.record import capture, guarded, save  # noqa: E402
+from evals.record import LAST, capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -47,8 +47,9 @@ def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
     """Every failed check, as a sentence. Empty means the case passed."""
     fails, expect = [], case["expect"]
     ids = [f.id for f in out.facts]
-    if ids != [f"G{i}" for i in range(1, len(ids) + 1)] or not 3 <= len(ids) <= 5:
-        fails.append(f"fact ids should be G1..Gn with 3 to 5 facts, got {ids}")
+    tips = len(ids) - bool(data["notes"])  # the note code adds as G1 doesn't count
+    if ids != [f"G{i}" for i in range(1, len(ids) + 1)] or not 3 <= tips <= MAX_FACTS:
+        fails.append(f"fact ids should be G1..Gn with 3 to {MAX_FACTS} facts besides any note, got {ids}")
     urls = {s["source"].split(" ")[0]: s["text"] for s in data["sections"].values()}
     cited = set()
     for f in out.facts:
@@ -80,9 +81,13 @@ async def run_case(case: dict) -> tuple[list[str], GuideFindings | None]:
     start = date.today() + timedelta(days=30)
     request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=4),
                           request_text=f"Trip to {case['trip']['destination']}.")
+    run = EvalRun(request)
     with capture(guide_module, "gather_guide") as seen:
-        result = await Runner.run(guide_agent, f"Trip: {request.model_dump_json()}\nFocus: getting around and staying safe",
-                                  context=EvalRun(request), max_turns=6)
+        try:
+            result = await Runner.run(guide_agent, f"Trip: {request.model_dump_json()}\nFocus: getting around and staying safe",
+                                      context=run, max_turns=6)
+        finally:
+            LAST["tool_calls"] = getattr(run, "tool_calls", {})  # a repeat call shows here
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     data = seen["result"]
@@ -101,7 +106,7 @@ async def main():
         fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
-            save("guide", case["name"], fails)
+            save("guide", case["name"], fails, facts=len(out.facts) if out else None)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

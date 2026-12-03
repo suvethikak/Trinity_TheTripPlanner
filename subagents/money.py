@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from agents import Agent, RunContextWrapper, function_tool
 
 from http_cache import NotFound, Unavailable, get_json
-from llm import SETTINGS, SUBAGENT_MODEL
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
 from schemas import MoneyFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section, find_subsections
 
@@ -102,16 +102,21 @@ async def gather_money(request: TripRequest) -> dict:
 async def get_money_info(ctx: RunContextWrapper) -> str:
     """Get today's exchange rate from the traveler's home currency, its 90-day trend, and the
     country's Wikivoyage advice on cash, cards, and tipping."""
+    if not first_call(ctx, "get_money_info"):
+        return REPEAT_CALL
     return json.dumps(await gather_money(ctx.context.request), ensure_ascii=False)  # real characters, not \u escapes
 
 
+# 3 to 6 facts: a judgment call to keep the briefing short, raised from 5 after a Japan eval run
+# gave 6. If eval results (the "facts" count in evals/results/money.jsonl) keep hitting 6, raise it.
 money_agent = Agent(
     name="Money",
     instructions="""\
 You report on money for a trip. Call get_money_info once.
 
 Return the rate and its date exactly as the tool gives them; if the rate is not available, return
-null for both. Then add 3 to 5 facts with ids M1, M2, ..., each citing the source the tool named:
+null for both. Then add 3 to 6 facts, never more than 6, with ids M1, M2, ..., each citing the
+source the tool named:
 1. The rate (1 home currency = rate local currency, with its date) and its 90-day trend, or that
    no rate is available.
 2. Cash, cards, and tipping, from the Wikivoyage sections.

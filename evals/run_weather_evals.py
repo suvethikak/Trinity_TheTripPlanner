@@ -27,7 +27,7 @@ from schemas import TripRequest, WeatherFindings  # noqa: E402
 import subagents.weather as weather_module  # noqa: E402
 from subagents.weather import weather_agent  # noqa: E402
 
-from evals.record import capture, guarded, save  # noqa: E402
+from evals.record import LAST, capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -81,9 +81,13 @@ async def run_case(case: dict) -> tuple[list[str], WeatherFindings | None]:
     start = date.today() + timedelta(days=case["start_in_days"])
     request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=case["length_days"] - 1),
                           request_text=f"Trip to {case['trip']['destination']}.")
+    run = EvalRun(request)
     with capture(weather_module, "gather_weather") as seen:
-        result = await Runner.run(weather_agent, f"Trip: {request.model_dump_json()}\nFocus: daily weather",
-                                  context=EvalRun(request), max_turns=6)
+        try:
+            result = await Runner.run(weather_agent, f"Trip: {request.model_dump_json()}\nFocus: daily weather",
+                                      context=run, max_turns=6)
+        finally:
+            LAST["tool_calls"] = getattr(run, "tool_calls", {})  # a repeat call shows here
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     data = seen["result"]
@@ -101,7 +105,7 @@ async def main():
         fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
-            save("weather", case["name"], fails)
+            save("weather", case["name"], fails, facts=len(out.facts) if out else None)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

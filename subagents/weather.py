@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from agents import Agent, RunContextWrapper, function_tool
 
 from http_cache import NotFound, Unavailable, get_json
-from llm import SETTINGS, SUBAGENT_MODEL
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
 from schemas import TripRequest, WeatherFindings
 
 GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
@@ -179,6 +179,8 @@ async def gather_weather(request: TripRequest, today: date | None = None) -> dic
 @function_tool
 async def get_weather(ctx: RunContextWrapper) -> str:
     """Get the daily weather for every day of the trip: a forecast within 16 days, historical averages after."""
+    if not first_call(ctx, "get_weather"):
+        return REPEAT_CALL
     # The run's own today, so the data matches the mode the Lead's instructions announced
     return json.dumps(await gather_weather(ctx.context.request, getattr(ctx.context, "today", None)))
 

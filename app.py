@@ -41,6 +41,7 @@ class TripRun:
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
     guide_data: dict | None = None  # what the Guide's tool returned, for finish_guide
+    tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
 
