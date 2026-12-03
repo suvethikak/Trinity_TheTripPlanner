@@ -47,7 +47,7 @@ parser = Agent(
     name="Parser",
     instructions="""\
 Turn the traveler's form and request into a trip request. Keep the form's destination, dates, and
-home currency. Fill in the destination's country code and local currency, copy the request text
+home currency. Fill in the destination's country name, country code, and local currency, copy the request text
 word for word, and list any specific places and interests the request names.""",
     model=MODEL,
     model_settings=SETTINGS,

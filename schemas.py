@@ -10,6 +10,7 @@ class TripRequest(BaseModel):
     """What the Parser makes of the form and the free-text request."""
 
     destination: str = Field(description="City or region as the traveler wrote it, e.g. 'Kyoto'")
+    country: str = Field(description="Destination country's common English name, e.g. 'Japan'")
     country_code: str = Field(description="ISO 3166-1 alpha-2 code of the destination, e.g. 'JP'")
     start_date: date
     end_date: date
@@ -72,8 +73,8 @@ class WeatherFindings(BaseModel):
 
 
 class MoneyFindings(BaseModel):
-    rate: float = Field(description="1 home_currency = rate local_currency")
-    rate_date: date
+    rate: float | None = Field(description="1 home_currency = rate local_currency; null when no rate is available")
+    rate_date: date | None = Field(description="Date of the rate; null when no rate is available")
     facts: list[Fact]
 
 

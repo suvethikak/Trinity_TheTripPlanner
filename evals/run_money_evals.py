@@ -1,0 +1,101 @@
+"""Offline eval for the Money sub-agent: run it on known trips and check its findings against
+the APIs' own data. Calls Gemini (about 2 calls per case): ask before running.
+
+    uv run python evals/run_money_evals.py --limit 4
+
+Rates move daily, so the known answers are checks, not fixed numbers: the rate must be within 0.5%
+of Frankfurter's on the day (or null when Frankfurter has none), facts must be M1, M2, ... with a
+Frankfurter or Wikivoyage source, tipping must be covered, and a missing Buy > Money section or a
+missing rate must be stated."""
+
+import argparse
+import asyncio
+import json
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from agents import Runner, set_tracing_disabled  # noqa: E402
+
+from schemas import MoneyFindings, TripRequest  # noqa: E402
+from subagents.money import fetch_money_sections, fetch_rate, money_agent  # noqa: E402
+
+set_tracing_disabled(True)
+
+MISSING_WORDS = ("missing", "no buy > money", "not available", "unavailable", "no exchange rate", "does not have", "has no")
+
+
+@dataclass
+class EvalRun:
+    request: TripRequest
+
+
+def check(case: dict, out: MoneyFindings, rate: dict, advice: dict) -> list[str]:
+    """Every failed check, as a sentence. Empty means the case passed."""
+    fails, expect = [], case["expect"]
+    text = " ".join(f.text for f in out.facts).lower()
+    ids = [f.id for f in out.facts]
+    if ids != [f"M{i}" for i in range(1, len(ids) + 1)] or not 3 <= len(ids) <= 5:
+        fails.append(f"fact ids should be M1..Mn with 3 to 5 facts, got {ids}")
+    for f in out.facts:
+        if "frankfurter" not in f.source.lower() and "wikivoyage" not in f.source.lower():
+            fails.append(f"{f.id} cites an unknown source: {f.source}")
+    if rate["available"] != expect["rate_available"]:
+        fails.append(f"expected rate_available={expect['rate_available']}, Frankfurter says {rate['available']}")
+    if rate["available"]:
+        if out.rate is None or abs(out.rate - rate["rate"]) / rate["rate"] > 0.005:
+            fails.append(f"rate {out.rate} is not within 0.5% of Frankfurter's {rate['rate']}")
+        if out.rate_date is None or out.rate_date.isoformat() != rate["date"]:
+            fails.append(f"rate_date {out.rate_date} should be {rate['date']}")
+    else:
+        if out.rate is not None:
+            fails.append(f"rate should be null when unavailable, got {out.rate}")
+        if not any(w in text for w in MISSING_WORDS):
+            fails.append("no fact says the rate is unavailable")
+    if advice["money_section_missing"] != expect["money_section_missing"]:
+        fails.append(f"expected money_section_missing={expect['money_section_missing']}, Wikivoyage says {advice['money_section_missing']}")
+    if expect["money_section_missing"] and not any(w in text for w in MISSING_WORDS):
+        fails.append("no fact says the Buy > Money section is missing")
+    for word in expect["mentions"]:
+        if word not in text:
+            fails.append(f"no fact mentions '{word}'")
+    return fails
+
+
+async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
+    start = date.today() + timedelta(days=30)
+    request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=4),
+                          request_text=f"Trip to {case['trip']['destination']}.")
+    t = case["trip"]
+    rate = await fetch_rate(t["home_currency"], t["local_currency"])
+    advice = await fetch_money_sections(t["country"])
+    result = await Runner.run(money_agent, f"Trip: {request.model_dump_json()}\nFocus: money",
+                              context=EvalRun(request), max_turns=6)
+    return check(case, result.final_output, rate, advice), result.final_output
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    args = parser.parse_args()
+    cases = json.loads((Path(__file__).parent / "money_cases.json").read_text())[: args.limit]
+    passed = 0
+    for case in cases:
+        fails, out = await run_case(case)
+        passed += not fails
+        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
+        for f in fails:
+            print(f"      - {f}")
+        if out:
+            print(f"      rate={out.rate} date={out.rate_date}")
+            for fact in out.facts:
+                print(f"      {fact.id}: {fact.text}")
+    print(f"\n{passed}/{len(cases)} passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

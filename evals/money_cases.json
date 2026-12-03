@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Japan: no Buy > Money section, falls back to Cash and ATMs",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "home_currency": "USD", "local_currency": "JPY"},
+    "expect": {"rate_available": true, "money_section_missing": true, "mentions": ["tip"]}
+  },
+  {
+    "name": "France: Buy > Money and Tipping present",
+    "trip": {"destination": "Paris", "country": "France", "country_code": "FR", "home_currency": "USD", "local_currency": "EUR"},
+    "expect": {"rate_available": true, "money_section_missing": false, "mentions": ["tip"]}
+  },
+  {
+    "name": "Mexico: rate from a non-USD home currency",
+    "trip": {"destination": "Mexico City", "country": "Mexico", "country_code": "MX", "home_currency": "GBP", "local_currency": "MXN"},
+    "expect": {"rate_available": true, "money_section_missing": false, "mentions": ["tip"]}
+  },
+  {
+    "name": "Peru: Frankfurter has no PEN rate, must say so",
+    "trip": {"destination": "Cusco", "country": "Peru", "country_code": "PE", "home_currency": "USD", "local_currency": "PEN"},
+    "expect": {"rate_available": false, "money_section_missing": false, "mentions": ["tip"]}
+  }
+]
