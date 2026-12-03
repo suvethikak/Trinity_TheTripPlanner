@@ -32,7 +32,7 @@ GOOD = """## Weather
 
 - 1 USD = 0.92 EUR {M1}.
 
-## Getting around and staying safe
+## Getting around and local tips
 
 - Take the U-Bahn or S-Bahn {G1}."""
 

@@ -23,7 +23,7 @@ PARTS = {
     "holidays": ("H", "Holidays and your places"),
     "places": ("P", "Holidays and your places"),
     "money": ("M", "Money"),
-    "guide": ("G", "Getting around and staying safe"),
+    "guide": ("G", "Getting around and local tips"),
 }
 # Every fact of these groups must be in the briefing: the weather, and any holiday or closure.
 ALL_REQUIRED = ("W", "H", "P")
@@ -47,7 +47,7 @@ writer = Agent(
 Write a short trip briefing in markdown from the facts you're given, and nothing else.
 
 - Use these sections, in this order, and leave out a section only when it has no facts:
-  ## Weather, ## Holidays and your places, ## Money, ## Getting around and staying safe.
+  ## Weather, ## Holidays and your places, ## Money, ## Getting around and local tips.
   No introduction or summary: start with ## Weather.
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
 - End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
