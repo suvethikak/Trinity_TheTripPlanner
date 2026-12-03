@@ -1,34 +1,121 @@
-"""Guide sub-agent. Stub: its tool returns fake data."""
+"""Guide sub-agent: getting around, eating, staying safe, and local customs from the destination's
+Wikivoyage article. Fixed sections looked up by heading, no semantic search.
+
+Money reads the COUNTRY article's Buy sections, so Guide reads the CITY article and skips Buy.
+A section the city article lacks is taken from the country article, and that is said in a note.
+Missing data is reported as missing, never filled in."""
 
 import json
+import re
 
 from agents import Agent, RunContextWrapper, function_tool
 
+from http_cache import NotFound
 from llm import SETTINGS, SUBAGENT_MODEL
-from schemas import GuideFindings
+from schemas import GuideFindings, TripRequest
+from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
+
+# Top-level sections read, in order. Buy is left out: Money covers cash, cards, and tipping.
+GUIDE_SECTIONS = ("Get around", "Eat", "Stay safe", "Respect")
+# Long sections cost tokens: keep each one's intro and the start of each subsection, so a long
+# "By metro" part doesn't crowd out taxis and buses. Subsections share what the intro leaves,
+# at least MIN_SUBSECTION_CHARS each.
+MAX_INTRO_CHARS = 800
+MIN_SUBSECTION_CHARS = 400
+MAX_SECTION_CHARS = 3000
+
+_SUBHEADING = re.compile(r"^={3,6}\s*(.+?)\s*={3,6}\s*$", re.MULTILINE)
+
+
+def skim(section: str) -> str:
+    """The section's intro and the start of each subsection, at most MAX_SECTION_CHARS."""
+    parts = _SUBHEADING.split(section)
+    subs = [(name, body.strip()) for name, body in zip(parts[1::2], parts[2::2]) if body.strip()]
+    out = [parts[0].strip()[: MAX_INTRO_CHARS if subs else MAX_SECTION_CHARS]]
+    each = max(MIN_SUBSECTION_CHARS, (MAX_SECTION_CHARS - len(out[0])) // max(len(subs), 1))
+    for name, body in subs:
+        out.append(f"{name}: {body[:each]}")
+    return "\n\n".join(p for p in out if p)[:MAX_SECTION_CHARS]
+
+
+def _source(title: str, heading: str) -> str:
+    anchor = heading.replace(" ", "_")
+    return f"{ARTICLE_URL.format(title.replace(' ', '_'))}#{anchor} (Wikivoyage, {LICENSE})"
+
+
+async def _article(title: str) -> tuple[str, str] | None:
+    try:
+        return await fetch_article(title)
+    except NotFound:
+        return None
+
+
+async def fetch_guide_sections(destination: str, country: str) -> dict:
+    """Guide sections for the destination, as {heading: {"text", "source"}}, plus notes on gaps.
+
+    The city article is used when it exists and mentions the country (so "Cambridge" for a trip to
+    the United States is not read from the English town's article). Otherwise, and for any section
+    the city article lacks, the country article is used."""
+    notes = []
+    city = None
+    if destination.strip().lower() != country.strip().lower():
+        city = await _article(destination)
+        if city is None:
+            notes.append(f"Wikivoyage has no article named {destination}, so the guide comes from the {country} article.")
+        elif country.lower() not in city[1].lower():
+            notes.append(
+                f"Wikivoyage's {city[0]} article does not mention {country}, so it may be about another place; "
+                f"the guide comes from the {country} article instead."
+            )
+            city = None
+    country_article = None
+    sections, missing, from_country = {}, [], []
+    for heading in GUIDE_SECTIONS:
+        text = find_section(city[1], heading) if city else None
+        title = city[0] if city else None
+        if text is None:
+            if country_article is None:
+                country_article = await _article(country) or ("", "")
+            text = find_section(country_article[1], heading) if country_article[1] else None
+            title = country_article[0]
+            if text is not None and city:
+                from_country.append(heading)
+        if text is None:
+            missing.append(heading)
+            continue
+        sections[heading] = {"text": skim(text), "source": _source(title, heading)}
+
+    if from_country:
+        notes.append(
+            f"Wikivoyage's {city[0]} article has no {', '.join(from_country)} section, "
+            f"so that part comes from the {country_article[0]} article."
+        )
+    if missing:
+        notes.append(f"Wikivoyage has no {', '.join(missing)} section for {destination} or {country}.")
+    return {"destination_article": city[0] if city else None, "sections": sections, "notes": notes}
+
+
+async def gather_guide(request: TripRequest) -> dict:
+    return await fetch_guide_sections(request.destination, request.country)
 
 
 @function_tool
-def get_guide_sections(ctx: RunContextWrapper) -> str:
-    """Get the destination's travel guide sections: Get around, Eat, Stay safe."""
-    destination = ctx.context.request.destination
-    return json.dumps(
-        {
-            "source": f"Wikivoyage: {destination} (stub), CC BY-SA 4.0",
-            "sections": {
-                "Get around": f"{destination} has a fake metro with three lines; a day pass costs 800 units.",
-                "Eat": "Fake street food stalls open after 18:00 near the central market.",
-                "Stay safe": "Fake advice: watch for bicycles on the sidewalks.",
-            },
-        }
-    )
+async def get_guide_sections(ctx: RunContextWrapper) -> str:
+    """Get the destination's Wikivoyage sections: Get around, Eat, Stay safe, and Respect."""
+    return json.dumps(await gather_guide(ctx.context.request))
 
 
 guide_agent = Agent(
     name="Guide",
     instructions="""\
 You summarize the travel guide for a trip. Call get_guide_sections once.
-Return 3 to 5 facts a traveler needs, with ids G1, G2, ..., each citing the source the tool named.
+
+Return 3 to 5 facts a traveler needs, with ids G1, G2, ..., each citing the source URL of the
+section it came from, exactly as the tool gives it. Cover getting around and staying safe first,
+then eating and local customs; favor what the Focus asks for. Prefer concrete facts: a transit
+pass and its price, a scam or risky area by name, a dish or eating custom.
+Leave out currency, cash, cards, ATMs, and tipping: another agent covers money.
+If the tool gives notes (a missing article or a missing section), state them in a fact.
 State only facts in the tool's data; never add any from general knowledge.""",
     model=SUBAGENT_MODEL,
     model_settings=SETTINGS,

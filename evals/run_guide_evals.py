@@ -1,0 +1,102 @@
+"""Offline eval for the Guide sub-agent: run it on known trips and check its findings against the
+Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): ask before running.
+
+    uv run python evals/run_guide_evals.py --limit 5
+
+Checks: facts are G1, G2, ... (3 to 5), each cites one of the section URLs the tool returned,
+getting around and staying safe are covered, nothing about money (Money covers it), every number in
+a fact appears in the section it cites (a cheap check for made-up details), the right article was
+used, and a fallback to the country article is stated when one happened."""
+
+import argparse
+import asyncio
+import json
+import re
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from agents import Runner, set_tracing_disabled  # noqa: E402
+
+from schemas import GuideFindings, TripRequest  # noqa: E402
+from subagents.guide import fetch_guide_sections, guide_agent  # noqa: E402
+
+set_tracing_disabled(True)
+
+MONEY_WORDS = re.compile(r"\b(tip|tips|tipping|atms?|credit cards?|debit cards?|exchange rates?|cash)\b", re.IGNORECASE)
+FALLBACK_WORDS = ("no article", "has no", "does not mention", "comes from", "missing", "instead")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
+@dataclass
+class EvalRun:
+    request: TripRequest
+
+
+def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
+    """Every failed check, as a sentence. Empty means the case passed."""
+    fails, expect = [], case["expect"]
+    ids = [f.id for f in out.facts]
+    if ids != [f"G{i}" for i in range(1, len(ids) + 1)] or not 3 <= len(ids) <= 5:
+        fails.append(f"fact ids should be G1..Gn with 3 to 5 facts, got {ids}")
+    urls = {s["source"].split(" ")[0]: s["text"] for s in data["sections"].values()}
+    cited = set()
+    for f in out.facts:
+        url = next((u for u in urls if u in f.source), None)
+        if url is None:
+            fails.append(f"{f.id} cites a source the tool did not return: {f.source}")
+            continue
+        cited.add(url.split("#")[1])
+        section = urls[url].replace(",", "")
+        for n in NUMBER.findall(f.text):
+            if n.replace(",", "") not in section:
+                fails.append(f"{f.id} has the number {n}, which is not in {url}")
+        if MONEY_WORDS.search(f.text):
+            fails.append(f"{f.id} is about money, which Money covers: {f.text}")
+    for anchor in ("Get_around", "Stay_safe"):
+        if anchor in {u.split("#")[1] for u in urls} and anchor not in cited:
+            fails.append(f"no fact cites {anchor.replace('_', ' ')}")
+    if data["destination_article"] != expect["destination_article"]:
+        fails.append(f"expected the {expect['destination_article']} article, the tool used {data['destination_article']}")
+    if bool(data["notes"]) != expect["fallback_stated"]:
+        fails.append(f"expected notes={expect['fallback_stated']}, the tool gave {data['notes']}")
+    text = " ".join(f.text for f in out.facts).lower()
+    if data["notes"] and not any(w in text for w in FALLBACK_WORDS):
+        fails.append("no fact states the tool's note about a missing article or section")
+    return fails
+
+
+async def run_case(case: dict) -> tuple[list[str], GuideFindings | None]:
+    start = date.today() + timedelta(days=30)
+    request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=4),
+                          request_text=f"Trip to {case['trip']['destination']}.")
+    data = await fetch_guide_sections(request.destination, request.country)
+    result = await Runner.run(guide_agent, f"Trip: {request.model_dump_json()}\nFocus: getting around and staying safe",
+                              context=EvalRun(request), max_turns=6)
+    return check(case, result.final_output, data), result.final_output
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    args = parser.parse_args()
+    cases = json.loads((Path(__file__).parent / "guide_cases.json").read_text())[: args.limit]
+    passed = 0
+    for case in cases:
+        fails, out = await run_case(case)
+        passed += not fails
+        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
+        for f in fails:
+            print(f"      - {f}")
+        if out:
+            for fact in out.facts:
+                print(f"      {fact.id}: {fact.text} [{fact.source}]")
+    print(f"\n{passed}/{len(cases)} passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
