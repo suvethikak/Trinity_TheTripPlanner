@@ -27,6 +27,8 @@ PARTS = {
 }
 # Every fact of these groups must be in the briefing: the weather, and any holiday or closure.
 ALL_REQUIRED = ("W", "H", "P")
+# And these single facts: the exchange rate, and the guide's note or top fact.
+REQUIRED_IDS = ("M1", "G1")
 
 FACT_ID = r"[A-Z]\d+"
 CITATION = re.compile(rf"\{{\s*({FACT_ID}(?:\s*,\s*{FACT_ID})*)\s*\}}")
@@ -50,8 +52,10 @@ Write a short trip briefing in markdown from the facts you're given, and nothing
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
 - End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
   "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
-- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), and at
-  least one Guide fact. Say which holiday closes which place, and say when a place's hours are unknown.
+- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), and G1.
+  G1 is the guide's top fact, or its note that the guide advice is for the whole country, not the
+  city: keep that meaning plain. Say which holiday closes which place, and say when a place's
+  hours are unknown.
 - Copy numbers and dates from the facts exactly. Do no arithmetic and no unit conversions, and
   add nothing from general knowledge.
 - Answer the traveler's questions from the facts: a question about clothes is answered by the
@@ -146,14 +150,10 @@ def unbacked_numbers(sentence: str, book: dict[str, Fact], free: set[float]) -> 
 
 def missing_ids(book: dict[str, Fact], cited: list[str]) -> list[str]:
     """Facts the briefing must have but doesn't: every W, H, and P fact, M1 (the exchange rate, or
-    that there is none), and at least one G fact (G1, when none is cited)."""
+    that there is none), and G1 (the guide's note that its advice is for the whole country, when
+    there is one: see finish_guide in subagents/guide.py; else its top fact)."""
     cited = [i for i in cited if i in book]
-    missing = [i for i in book if (i[0] in ALL_REQUIRED or i == "M1") and i not in cited]
-    for prefix in ("G",):
-        group = [i for i in book if i[0] == prefix]
-        if group and not any(i[0] == prefix for i in cited):
-            missing.append(group[0])
-    return sorted(missing, key=list(book).index)
+    return [i for i in book if (i[0] in ALL_REQUIRED or i in REQUIRED_IDS) and i not in cited]
 
 
 def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:

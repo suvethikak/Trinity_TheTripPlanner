@@ -74,7 +74,8 @@ class Fact(BaseModel):
     The Writer (writer.py) relies on the id letters: every W (weather), H (holiday), and P (places)
     fact must be in the briefing, so Places gives one P fact per place closed or unknown on a holiday,
     not one per closure row. M1 is always the exchange rate (or that there is none), and is required
-    too. At least one G (guide) fact is used; other M and G facts are optional."""
+    too. G1 is required: the Guide's note that its advice is for the whole country when there is
+    one, else its top fact. Other M and G facts are optional."""
 
     id: str = Field(description="Source letter plus a number from 1, one of W, H, P, M, G: e.g. W1, M1. "
                                 "M1 is always the exchange rate, or that there is none")

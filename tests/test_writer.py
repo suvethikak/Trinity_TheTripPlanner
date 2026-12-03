@@ -150,3 +150,12 @@ def test_missing_section_is_made_in_order():
 def test_abbreviations_do_not_split_sentences():
     line = "- 2026-12-26 is St. Stephen's Day {H1}. Museums close {P1}."
     assert writer.split_sentences(line) == ["- 2026-12-26 is St. Stephen's Day {H1}.", "Museums close {P1}."]
+
+
+def test_g1_is_required_even_when_another_guide_fact_is_cited():
+    book = {
+        "G1": Fact(id="G1", text="Wikivoyage's Kyoto article has no Stay safe section, so the Stay safe advice is for Japan as a whole, not Kyoto specifically.", source=WV),
+        "G2": Fact(id="G2", text="Buses reach most temples.", source=WV),
+    }
+    assert writer.missing_ids(book, ["G2"]) == ["G1"]
+    assert writer.missing_ids(book, ["G1"]) == []

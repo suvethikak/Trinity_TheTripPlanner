@@ -40,6 +40,11 @@ def skim(section: str) -> str:
     return "\n\n".join(p for p in out if p)[:MAX_SECTION_CHARS]
 
 
+def _names(items: list[str], word: str) -> str:
+    """["Stay safe", "Respect"], "or" -> "Stay safe or Respect"; three or more get commas."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} {word} {items[-1]}"
+
+
 def _source(title: str, heading: str) -> str:
     anchor = heading.replace(" ", "_")
     return f"{ARTICLE_URL.format(title.replace(' ', '_'))}#{anchor} (Wikivoyage, {LICENSE})"
@@ -72,11 +77,12 @@ async def _fetch_guide_sections(destination: str, country: str) -> dict:
     if destination.strip().lower() != country.strip().lower():
         city = await _article(destination)
         if city is None:
-            notes.append(f"Wikivoyage has no article named {destination}, so the guide comes from the {country} article.")
+            notes.append(f"Wikivoyage has no article named {destination}, so this guide is general advice for "
+                         f"{country} as a whole, not {destination} specifically.")
         elif country.lower() not in city[1].lower():
             notes.append(
                 f"Wikivoyage's {city[0]} article does not mention {country}, so it may be about another place; "
-                f"the guide comes from the {country} article instead."
+                f"this guide is general advice for {country} as a whole, not {destination} specifically."
             )
             city = None
     country_article = None
@@ -98,8 +104,8 @@ async def _fetch_guide_sections(destination: str, country: str) -> dict:
 
     if from_country:
         notes.append(
-            f"Wikivoyage's {city[0]} article has no {', '.join(from_country)} section, "
-            f"so that part comes from the {country_article[0]} article."
+            f"Wikivoyage's {city[0]} article has no {_names(from_country, 'or')} section, so the "
+            f"{_names(from_country, 'and')} advice is for {country} as a whole, not {city[0]} specifically."
         )
     if missing:
         notes.append(f"Wikivoyage has no {', '.join(missing)} section for {destination} or {country}.")

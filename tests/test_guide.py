@@ -45,7 +45,8 @@ def test_city_sections_with_country_fallback(monkeypatch):
         "text": "Very safe.",
         "source": "https://en.wikivoyage.org/wiki/Japan#Stay_safe (Wikivoyage, CC BY-SA 4.0)",
     }
-    assert r["notes"] == ["Wikivoyage's Kyoto article has no Stay safe, Respect section, so that part comes from the Japan article."]
+    assert r["notes"] == ["Wikivoyage's Kyoto article has no Stay safe or Respect section, so the Stay safe and Respect "
+                          "advice is for Japan as a whole, not Kyoto specifically."]
     assert "ATMs" not in str(r["sections"])  # Buy is never read: Money covers it
 
 
@@ -61,7 +62,8 @@ def test_missing_city_uses_country(monkeypatch):
     monkeypatch.setattr(wikivoyage, "get_json", wikivoyage_api({"Japan": COUNTRY}))
     r = run(guide.fetch_guide_sections("Nowhereville", "Japan"))
     assert r["destination_article"] is None
-    assert "no article named Nowhereville" in r["notes"][0]
+    assert r["notes"][0] == ("Wikivoyage has no article named Nowhereville, so this guide is general advice for "
+                             "Japan as a whole, not Nowhereville specifically.")
     assert r["sections"]["Get around"]["source"].startswith("https://en.wikivoyage.org/wiki/Japan#")
     assert "no Eat section" in r["notes"][-1]
 
@@ -72,6 +74,7 @@ def test_city_article_about_another_country_is_not_used(monkeypatch):
     r = run(guide.fetch_guide_sections("Cambridge", "United States"))
     assert r["sections"]["Get around"]["text"] == "Trains."
     assert "does not mention United States" in r["notes"][0]
+    assert "general advice for United States as a whole, not Cambridge specifically" in r["notes"][0]
 
 
 def test_destination_is_the_country(monkeypatch):
@@ -207,3 +210,17 @@ def test_tool_sends_real_characters(monkeypatch):
     ctx = ToolContext(context=SimpleNamespace(request=None), tool_name="get_guide_sections", tool_call_id="c1", tool_arguments="{}")
     out = asyncio.run(guide.get_guide_sections.on_invoke_tool(ctx, "{}"))
     assert "Crêpes à Montréal" in out
+
+
+def test_one_missing_city_section_is_named_alone(monkeypatch):
+    city = "Kyoto is a city in Japan.\n== Get around ==\nBuses.\n== Eat ==\nTofu.\n== Respect ==\nBow.\n"
+    monkeypatch.setattr(wikivoyage, "get_json", wikivoyage_api({"Kyoto": city, "Japan": COUNTRY}))
+    r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
+    assert r["notes"] == ["Wikivoyage's Kyoto article has no Stay safe section, so the Stay safe advice is for "
+                          "Japan as a whole, not Kyoto specifically."]
+
+
+def test_names():
+    assert guide._names(["A"], "or") == "A"
+    assert guide._names(["A", "B"], "and") == "A and B"
+    assert guide._names(["A", "B", "C"], "or") == "A, B or C"
