@@ -214,7 +214,7 @@ Deploy early, build the two feature areas in parallel, and leave room at the end
    - [ ] Give the Cloud Run service account Vertex AI access, then confirm the stub app works deployed
 3. Build in parallel (replace one stub at a time)
    - [ ] (Person A) Lead agent: parse the trip request into structured fields and fan out to sub-agents
-   - [ ] (Person A) Weather, Money, and Guide sub-agents, plus the holidays fetch
+   - [X] (Person A) Weather, Money, and Guide sub-agents, plus the holidays fetch
    - [ ] (Person B) TikTok pipeline and Places sub-agent
    - [ ] (Person B) OpenStreetMap lookup and closure check
    - [ ] (Both) Tests and a few eval cases for each part you own

@@ -1,0 +1,51 @@
+"""Offline eval for the holidays fetch: known trips, known public holidays. No model calls (code
+only, one or two Nager.Date calls per case), so it is free to run.
+
+    uv run python evals/run_holiday_evals.py
+
+Checks each case's holidays (date, name, national or regional, regions) against the expected list,
+and that the facts are H1..Hn, one per holiday, or a single H1 saying there are none."""
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from holidays import load_holidays  # noqa: E402
+from schemas import TripRequest  # noqa: E402
+
+
+def check(case: dict, holidays, facts) -> list[str]:
+    fails = []
+    got = [[h.date.isoformat(), h.name, h.scope, h.regions] for h in holidays]
+    if got != case["expect"]:
+        fails.append(f"expected {case['expect']}, got {got}")
+    ids = [f.id for f in facts]
+    if ids != [f"H{i}" for i in range(1, max(len(holidays), 1) + 1)]:
+        fails.append(f"fact ids should be H1..H{max(len(holidays), 1)}, got {ids}")
+    if not holidays and facts and "no public holidays" not in facts[0].text:
+        fails.append(f"H1 should say there are no public holidays: {facts[0].text}")
+    return fails
+
+
+async def main():
+    cases = json.loads((Path(__file__).parent / "holiday_cases.json").read_text())
+    passed = 0
+    for case in cases:
+        request = TripRequest(**case["trip"], home_currency="USD", local_currency="EUR", request_text="eval")
+        holidays, facts = await load_holidays(request)
+        fails = check(case, holidays, facts)
+        passed += not fails
+        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
+        for f in fails:
+            print(f"      - {f}")
+        for fact in facts:
+            print(f"      {fact.id}: {fact.text}")
+    print(f"\n{passed}/{len(cases)} passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

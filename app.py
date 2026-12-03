@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, StreamingResponse
 
 from context_panel import AgentContexts, PanelHooks, add_context_panel
-from holidays import fetch_holidays, holiday_facts
+from holidays import load_holidays
 from llm import MODEL, SETTINGS
 from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import guide_agent
@@ -150,8 +150,7 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
     trip = TripRun(hooks=hooks, request=parsed.final_output)
 
     # 2. Holidays: fetched in code, before the fan-out
-    trip.holidays = fetch_holidays(trip.request)
-    trip.holiday_facts = holiday_facts(trip.holidays)
+    trip.holidays, trip.holiday_facts = await load_holidays(trip.request)
 
     # 3. Fan out: the Lead sends all four sub-agents in one turn
     holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])

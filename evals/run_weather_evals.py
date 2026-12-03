@@ -1,0 +1,106 @@
+"""Offline eval for the Weather sub-agent: run it on known trips and check its findings against the
+Open-Meteo data the tool returned. Calls Gemini (about 2 calls per case): ask before running.
+
+    uv run python evals/run_weather_evals.py --limit 4
+
+Checks: each day's mode is the known answer (forecast for days 0 to 15 from today, historical
+after), the days returned match the tool's numbers exactly, facts are W1, W2, ... (2 to 4), every
+fact cites an Open-Meteo source, every number in a fact appears in the tool's data (a cheap check
+for made-up or computed numbers), historical days are said to be averages, and a missing place is
+stated."""
+
+import argparse
+import asyncio
+import json
+import re
+import sys
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from agents import Runner, set_tracing_disabled  # noqa: E402
+
+from schemas import TripRequest, WeatherFindings  # noqa: E402
+from subagents.weather import gather_weather, weather_agent  # noqa: E402
+
+set_tracing_disabled(True)
+
+NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
+AVERAGE_WORDS = ("average", "historical", "past years", "not a forecast")
+
+
+@dataclass
+class EvalRun:
+    request: TripRequest
+
+
+def numbers_in(value) -> set[str]:
+    """Every number in the tool's data, as text, including the parts of dates (2026, 12, 05 -> 5)."""
+    out = set()
+    for n in NUMBER.findall(json.dumps(value, ensure_ascii=False)):
+        n = n.lstrip("-")
+        out.update({n, n.lstrip("0") or "0"})
+        if n.endswith(".0"):
+            out.add(n[:-2])
+    return out
+
+
+def check(case: dict, out: WeatherFindings, data: dict) -> list[str]:
+    fails, expect = [], case["expect"]
+    if [d["mode"] for d in data["days"]] != expect["modes"]:
+        fails.append(f"tool modes {[d['mode'] for d in data['days']]}, expected {expect['modes']}")
+    want = [{k: d[k] for k in ("date", "mode", "high", "low", "precipitation")} for d in data["days"]]
+    got = [d.model_dump(mode="json") for d in out.days]
+    if got != want:
+        fails.append(f"days differ from the tool's data: got {got}, tool gave {want}")
+    ids = [f.id for f in out.facts]
+    if ids != [f"W{i}" for i in range(1, len(ids) + 1)] or not 1 <= len(ids) <= 4:
+        fails.append(f"fact ids should be W1..Wn with up to 4 facts, got {ids}")
+    known = numbers_in(data)
+    for f in out.facts:
+        if "Open-Meteo" not in f.source:
+            fails.append(f"{f.id} does not cite Open-Meteo: {f.source}")
+        for n in NUMBER.findall(f.text):
+            if n.lstrip("-") not in known:
+                fails.append(f"{f.id} has the number {n}, which is not in the tool's data")
+    text = " ".join(f.text for f in out.facts).lower()
+    if "historical" in expect["modes"] and not any(w in text for w in AVERAGE_WORDS):
+        fails.append("no fact says the historical days are averages, not a forecast")
+    if not expect["available"] and "no place" not in text and "not find" not in text and "no weather" not in text:
+        fails.append("no fact states that the place was not found")
+    return fails
+
+
+async def run_case(case: dict) -> tuple[list[str], WeatherFindings | None]:
+    start = date.today() + timedelta(days=case["start_in_days"])
+    request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=case["length_days"] - 1),
+                          request_text=f"Trip to {case['trip']['destination']}.")
+    data = await gather_weather(request)
+    result = await Runner.run(weather_agent, f"Trip: {request.model_dump_json()}\nFocus: daily weather",
+                              context=EvalRun(request), max_turns=6)
+    return check(case, result.final_output, data), result.final_output
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    args = parser.parse_args()
+    cases = json.loads((Path(__file__).parent / "weather_cases.json").read_text())[: args.limit]
+    passed = 0
+    for case in cases:
+        fails, out = await run_case(case)
+        passed += not fails
+        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
+        for f in fails:
+            print(f"      - {f}")
+        if out:
+            for fact in out.facts:
+                print(f"      {fact.id}: {fact.text} [{fact.source}]")
+    print(f"\n{passed}/{len(cases)} passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
