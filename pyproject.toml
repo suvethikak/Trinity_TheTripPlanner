@@ -1,0 +1,12 @@
+[project]
+name = "trip-briefing-agent"
+version = "0.1.0"
+description = "Trip briefing: a lead fans out Weather, Money, Guide, and Places sub-agents in parallel, then a writer turns their findings into a cited briefing"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn>=0.27.0",
+    "openai-agents[litellm]>=0.22",
+    "google-cloud-aiplatform>=1.40.0",
+    "httpx>=0.27",
+]

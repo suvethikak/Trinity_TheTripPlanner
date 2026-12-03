@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Trip Briefing</title>
+        <style>
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+            body {
+                font-family: system-ui, sans-serif;
+                padding: 2rem;
+                color: #111;
+            }
+            main {
+                max-width: 760px;
+                margin: 0 auto;
+                display: flex;
+                flex-direction: column;
+                gap: 1.5rem;
+            }
+            section {
+                border: 1px solid #e0e0e0;
+                padding: 1.25rem 1.5rem;
+            }
+            h1 {
+                font-size: 1rem;
+                font-weight: 600;
+            }
+            h2 {
+                font-size: 0.75rem;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                color: #999;
+                font-weight: 400;
+                margin-bottom: 0.75rem;
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+            }
+            #task input,
+            #task textarea {
+                width: 100%;
+                padding: 0.6rem 0;
+                border: none;
+                border-bottom: 1px solid #e0e0e0;
+                font-size: 1rem;
+                outline: none;
+                font-family: inherit;
+            }
+            #task textarea {
+                resize: vertical;
+            }
+            #task .row {
+                display: flex;
+                gap: 1rem;
+                margin-top: 1rem;
+            }
+            #task .row label {
+                flex: 1;
+                margin-top: 0;
+            }
+            #task input:focus,
+            #task textarea:focus {
+                border-bottom-color: #000;
+            }
+            #task label {
+                display: block;
+                font-size: 0.75rem;
+                color: #999;
+            }
+            #task label + label,
+            #task .row + label {
+                margin-top: 1rem;
+            }
+            #run {
+                margin-top: 1rem;
+            }
+            button {
+                padding: 0.75rem 1.5rem;
+                background: #000;
+                color: #fff;
+                border: none;
+                font-size: 0.75rem;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                cursor: pointer;
+            }
+            button:disabled {
+                opacity: 0.3;
+            }
+            #activity {
+                list-style: none;
+                font-size: 0.85rem;
+                line-height: 1.7;
+            }
+            #activity .agent {
+                font-weight: 600;
+            }
+            #activity .error {
+                color: #dc2626;
+            }
+            #status {
+                color: #999;
+                text-transform: none;
+                letter-spacing: 0;
+            }
+            #output {
+                font-family: ui-monospace, monospace;
+                font-size: 0.8rem;
+                white-space: pre-wrap;
+                word-break: break-word;
+                line-height: 1.5;
+            }
+            .empty {
+                color: #999;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>Trip briefing: a lead sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing</h1>
+
+            <section>
+                <h2>Task</h2>
+                <form id="task">
+                    <label>Destination
+                        <input id="destination" value="Kyoto, Japan" placeholder="City or region" autocomplete="off" required />
+                    </label>
+                    <div class="row">
+                        <label>Start date
+                            <input id="start_date" type="date" required />
+                        </label>
+                        <label>End date
+                            <input id="end_date" type="date" required />
+                        </label>
+                        <label>Home currency
+                            <input id="home_currency" value="USD" placeholder="e.g. USD" maxlength="3" autocomplete="off" required />
+                        </label>
+                    </div>
+                    <label>Trip request
+                        <textarea id="request" rows="3" placeholder="What you want to do, and any places you plan to visit">First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples.</textarea>
+                    </label>
+                    <button id="run" type="submit">Run</button>
+                </form>
+            </section>
+
+            <section>
+                <h2>Activity <span id="status"></span></h2>
+                <ol id="activity"><li class="empty">Each agent's steps appear here.</li></ol>
+            </section>
+
+            <section>
+                <h2>Output</h2>
+                <div id="output" class="empty">The briefing's markdown appears here.</div>
+            </section>
+        </main>
+
+        <script src="/context-panel.js"></script>
+        <script>
+            const $ = (id) => document.getElementById(id);
+            let source = null;
+            let runId = null;
+
+            // Default dates: a 4-day trip starting a week from today
+            const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+            $("start_date").value = day(7);
+            $("end_date").value = day(10);
+
+            function addActivity(agent, text, cls = "") {
+                const li = document.createElement("li");
+                li.className = cls;
+                if (agent) {
+                    const name = document.createElement("span");
+                    name.className = "agent";
+                    name.textContent = agent + " ";
+                    li.appendChild(name);
+                }
+                li.append(text);
+                $("activity").appendChild(li);
+            }
+
+            function showOutput(markdown) {
+                $("output").className = "";
+                $("output").textContent = markdown;
+            }
+
+            function finish(message) {
+                $("status").textContent = message;
+                $("run").disabled = false;
+                source.close();
+            }
+
+            $("task").addEventListener("submit", (e) => {
+                e.preventDefault();
+                if (source) source.close();
+                const params = new URLSearchParams({
+                    destination: $("destination").value.trim(),
+                    start_date: $("start_date").value,
+                    end_date: $("end_date").value,
+                    home_currency: $("home_currency").value.trim().toUpperCase(),
+                    request: $("request").value.trim(),
+                });
+
+                $("activity").replaceChildren();
+                $("output").className = "empty";
+                $("output").textContent = "The briefing's markdown appears here.";
+                $("status").textContent = "running";
+                $("run").disabled = true;
+                resetContext();
+
+                source = new EventSource("/run?" + params);
+                source.onmessage = (msg) => {
+                    const event = JSON.parse(msg.data);
+                    if (event.type === "start") runId = event.run_id;
+                    else if (event.type === "context") showContext(runId);
+                    else if (event.type === "activity") addActivity(event.agent, event.text);
+                    else if (event.type === "done") {
+                        showOutput(event.markdown);
+                        finish("done");
+                    } else if (event.type === "error") {
+                        addActivity("", event.message, "error");
+                        finish("failed");
+                    }
+                };
+                source.onerror = () => {
+                    addActivity("", "Lost the connection to the server.", "error");
+                    finish("failed");
+                };
+            });
+        </script>
+    </body>
+</html>
