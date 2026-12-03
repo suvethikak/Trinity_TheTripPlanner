@@ -1,7 +1,7 @@
 """Offline eval for the Guide sub-agent: run it on known trips and check its findings against the
 Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): ask before running.
 
-    uv run python evals/run_guide_evals.py --limit 5
+    uv run python evals/run_guide_evals.py --limit 4
 
 Checks: facts are G1, G2, ... (3 to 5), each cites one of the section URLs the tool returned,
 getting around and staying safe are covered, nothing about money (Money covers it), every number in
