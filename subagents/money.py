@@ -7,7 +7,7 @@ from datetime import date, timedelta
 
 from agents import Agent, RunContextWrapper, function_tool
 
-from http_cache import NotFound, get_json
+from http_cache import NotFound, Unavailable, get_json
 from llm import SETTINGS, SUBAGENT_MODEL
 from schemas import MoneyFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section, find_subsections
@@ -33,6 +33,9 @@ async def fetch_rate(home: str, local: str, today: date | None = None) -> dict:
         data = await get_json(f"{FRANKFURTER}/{start}..", {"base": home, "symbols": local})
     except NotFound:
         data = {}
+    except Unavailable:
+        return {"available": False, "base": home, "quote": local, "source": FRANKFURTER_SOURCE,
+                "note": "Frankfurter could not be reached (rate limited or down), so there is no exchange rate today."}
     series = [(day, rates[local]) for day, rates in sorted(data.get("rates", {}).items()) if local in rates]
     if not series:
         return {"available": False, "base": home, "quote": local, "source": FRANKFURTER_SOURCE,
@@ -61,7 +64,11 @@ async def fetch_money_sections(country: str) -> dict:
 
     Uses Buy > Money, plus any other subsection under Buy whose heading is about cash, cards, ATMs,
     or tipping (Mexico keeps cards under Buy > Shopping). Subsections inside Money are not repeated."""
-    article = await fetch_article(country)
+    try:
+        article = await fetch_article(country)
+    except Unavailable:
+        return {"article_found": False, "money_section_missing": True, "sections": {},
+                "note": "Wikivoyage could not be reached (rate limited or down), so there is no cash, card, or tipping advice."}
     if not article:
         return {"article_found": False, "money_section_missing": True, "sections": {},
                 "note": f"Wikivoyage has no article named {country}."}

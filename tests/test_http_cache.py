@@ -1,0 +1,56 @@
+"""http_cache: 4xx is NotFound, 429 and 5xx are retried then Unavailable. No network: httpx is mocked."""
+
+import asyncio
+
+import httpx
+import pytest
+
+import http_cache
+
+
+def fake_client(monkeypatch, statuses):
+    """Answer each GET with the next status in statuses; record the sleeps instead of sleeping."""
+    calls, sleeps = [], []
+
+    def handler(request):
+        status = statuses[len(calls)]
+        calls.append(status)
+        return httpx.Response(status, json={"ok": True} if status == 200 else {}, headers={"Retry-After": "1"} if status == 429 else {})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(http_cache.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+    async def no_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(http_cache.asyncio, "sleep", no_sleep)
+    return calls, sleeps
+
+
+def get(url="https://example.test/api"):
+    return asyncio.run(http_cache.get_json(url))
+
+
+def test_rate_limit_is_retried_then_succeeds(monkeypatch):
+    calls, sleeps = fake_client(monkeypatch, [429, 200])
+    assert get() == {"ok": True}
+    assert calls == [429, 200] and sleeps == [1.0]
+
+
+def test_persistent_rate_limit_is_unavailable_not_notfound(monkeypatch):
+    calls, _ = fake_client(monkeypatch, [429, 429, 429])
+    with pytest.raises(http_cache.Unavailable):
+        get()
+    assert len(calls) == http_cache.RETRIES + 1
+
+
+def test_server_error_is_retried(monkeypatch):
+    calls, _ = fake_client(monkeypatch, [503, 200])
+    assert get() == {"ok": True} and calls == [503, 200]
+
+
+def test_404_is_notfound_without_retry(monkeypatch):
+    calls, _ = fake_client(monkeypatch, [404])
+    with pytest.raises(http_cache.NotFound):
+        get()
+    assert calls == [404]

@@ -4,7 +4,7 @@ import asyncio
 from datetime import date
 
 import wikivoyage
-from http_cache import NotFound
+from http_cache import NotFound, Unavailable
 from schemas import TripRequest
 from subagents import guide
 
@@ -88,6 +88,16 @@ def test_api_error_counts_as_missing(monkeypatch):
     monkeypatch.setattr(wikivoyage, "get_json", fail)
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
     assert r["sections"] == {} and "no Get around, Eat, Stay safe, Respect section" in r["notes"][-1]
+
+
+def test_rate_limit_is_not_reported_as_a_missing_article(monkeypatch):
+    async def busy(url, params=None):
+        raise Unavailable("429")
+
+    monkeypatch.setattr(wikivoyage, "get_json", busy)
+    r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
+    assert r["sections"] == {} and r["notes"] == [
+        "Wikivoyage could not be reached (rate limited or down), so there is no guide for this trip."]
 
 
 def test_skim_keeps_every_subsection_within_budget():

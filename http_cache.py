@@ -1,6 +1,7 @@
 """GET JSON from the free APIs. With DEV_MODE=1, responses are cached on disk in .cache/ so
 development reruns don't hit the APIs again. Only API results are cached, never model outputs."""
 
+import asyncio
 import hashlib
 import json
 import os
@@ -13,8 +14,26 @@ CACHE_DIR = Path(__file__).parent / ".cache"
 HEADERS = {"User-Agent": "TripBriefingAgent/0.1 (student class project)"}
 
 
+# A rate limit (429) or server error (5xx) is retried this many times before giving up.
+RETRIES = 2
+MAX_WAIT_SECONDS = 5
+
+
 class NotFound(Exception):
     """The API answered 404 or similar: the thing asked for does not exist."""
+
+
+class Unavailable(Exception):
+    """The API kept answering 429 (rate limited) or 5xx: the data may exist but could not be fetched."""
+
+
+def _wait(response: httpx.Response, attempt: int) -> float:
+    """Seconds to wait before retrying: the API's Retry-After if it gives one, else 1, 2, ..."""
+    try:
+        wait = float(response.headers.get("Retry-After", ""))
+    except ValueError:
+        wait = 2.0**attempt
+    return min(wait, MAX_WAIT_SECONDS)
 
 
 def _cache_path(url: str, params: dict) -> Path:
@@ -23,7 +42,8 @@ def _cache_path(url: str, params: dict) -> Path:
 
 
 async def get_json(url: str, params: dict | None = None) -> dict:
-    """GET url and return its JSON. Raises NotFound on a 4xx answer."""
+    """GET url and return its JSON. Raises NotFound on a 4xx answer, and Unavailable when a 429 or
+    5xx answer persists after RETRIES retries. Neither is cached."""
     params = params or {}
     caching = bool(os.environ.get("DEV_MODE"))
     path = _cache_path(url, params)
@@ -31,7 +51,14 @@ async def get_json(url: str, params: dict | None = None) -> dict:
         return json.loads(path.read_text())
 
     async with httpx.AsyncClient(headers=HEADERS, timeout=20) as client:
-        response = await client.get(url, params=params)
+        for attempt in range(RETRIES + 1):
+            response = await client.get(url, params=params)
+            if response.status_code != 429 and response.status_code < 500:
+                break
+            if attempt < RETRIES:
+                await asyncio.sleep(_wait(response, attempt))
+        else:
+            raise Unavailable(f"{response.status_code} from {url} after {RETRIES + 1} tries")
     if 400 <= response.status_code < 500:
         raise NotFound(f"{response.status_code} from {url}")
     response.raise_for_status()

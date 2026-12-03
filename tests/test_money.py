@@ -4,7 +4,7 @@ import asyncio
 from datetime import date
 
 import wikivoyage
-from http_cache import NotFound
+from http_cache import NotFound, Unavailable
 from schemas import TripRequest
 from subagents import money
 
@@ -45,6 +45,24 @@ def test_unsupported_currency_is_unavailable(monkeypatch):
     monkeypatch.setattr(money, "get_json", frankfurter(None))
     r = run(money.fetch_rate("USD", "PEN", TODAY))
     assert r["available"] is False and "PEN" in r["note"] and "rate" not in r
+
+def test_rate_limited_rate_says_so(monkeypatch):
+    async def busy(url, params=None):
+        raise Unavailable("429")
+
+    monkeypatch.setattr(money, "get_json", busy)
+    r = run(money.fetch_rate("USD", "JPY", TODAY))
+    assert r["available"] is False and "could not be reached" in r["note"]
+
+
+def test_rate_limited_wikivoyage_says_so(monkeypatch):
+    async def busy(url, params=None):
+        raise Unavailable("429")
+
+    monkeypatch.setattr(wikivoyage, "get_json", busy)
+    r = run(money.fetch_money_sections("Japan"))
+    assert r["sections"] == {} and "could not be reached" in r["note"]
+
 
 def test_same_currency_needs_no_call(monkeypatch):
     async def fail(*a, **k):

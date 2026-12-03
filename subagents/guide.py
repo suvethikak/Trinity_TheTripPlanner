@@ -10,7 +10,7 @@ import re
 
 from agents import Agent, RunContextWrapper, function_tool
 
-from http_cache import NotFound
+from http_cache import NotFound, Unavailable
 from llm import SETTINGS, SUBAGENT_MODEL
 from schemas import GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
@@ -51,6 +51,15 @@ async def _article(title: str) -> tuple[str, str] | None:
 
 
 async def fetch_guide_sections(destination: str, country: str) -> dict:
+    """Guide sections and notes; if Wikivoyage can't be reached, no sections and a note saying so."""
+    try:
+        return await _fetch_guide_sections(destination, country)
+    except Unavailable:
+        return {"destination_article": None, "sections": {},
+                "notes": ["Wikivoyage could not be reached (rate limited or down), so there is no guide for this trip."]}
+
+
+async def _fetch_guide_sections(destination: str, country: str) -> dict:
     """Guide sections for the destination, as {heading: {"text", "source"}}, plus notes on gaps.
 
     The city article is used when it exists and mentions the country (so "Cambridge" for a trip to
