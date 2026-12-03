@@ -17,7 +17,7 @@ from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings,
 from subagents.guide import guide_agent
 from subagents.money import money_agent
 from subagents.places import places_agent
-from subagents.weather import weather_agent
+from subagents.weather import weather_agent, weather_mode
 from writer import groups_of, log_line, write_briefing
 
 # Traces upload to OpenAI by default, which needs an OpenAI key. We're on Gemini.
@@ -40,6 +40,7 @@ class TripRun:
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
+    today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
 
 
 # --- The parser: form + free text -> TripRequest, before holidays and the fan-out ---
@@ -115,14 +116,45 @@ async def places(ctx: RunContextWrapper[TripRun], focus: str) -> str:
 
 # --- The lead: fans out to the four sub-agents in one turn ---
 
-lead = Agent(
-    name="Lead",
-    instructions="""\
+def weather_brief(request: TripRequest, today: date) -> str:
+    """What the Lead should ask Weather for, by which days the 16-day forecast covers."""
+    mode, last = weather_mode(request, today)
+    if mode == "forecast":
+        return (f"Every trip day is within the 16-day forecast (it runs through {last}), so Weather returns a "
+                "real forecast. Ask for the forecast for each day and the traveler's weather concerns.")
+    if mode == "historical":
+        return (f"The trip starts after {last}, the last day of the 16-day forecast, so Weather can only give "
+                "averages of the same dates in past years. Ask for typical conditions and what to pack, not a "
+                "forecast, and never call it a forecast.")
+    return (f"Only trip days up to {last} have a forecast; later days get averages of past years. Ask Weather "
+            "to keep the forecast days and the average days apart.")
+
+
+def holiday_brief(holidays: list[Holiday]) -> str:
+    """What the Lead should ask Places to check, by whether any public holiday falls in the trip."""
+    if not holidays:
+        return ("No public holidays fall in the trip, so ask Places for the opening hours of the traveler's "
+                "places on the trip days.")
+    days = ", ".join(sorted({f"{h.date} ({h.name})" for h in holidays}))
+    return f"Public holidays fall in the trip on {days}. Ask Places whether each place is open on those dates."
+
+
+def lead_instructions(ctx: RunContextWrapper[TripRun], agent: Agent) -> str:
+    """Dynamic instructions: rebuilt from this run's dates and holidays every time the Lead is called."""
+    run = ctx.context
+    return f"""\
 You lead a trip briefing team. You get a parsed trip request and its public holidays.
 
 1. Call weather, money, guide, and places once each, all in the same turn, so the sub-agents work
    in parallel. Give each a short focus drawn from the traveler's request.
-2. When they have all returned, reply DONE and nothing else: a writer writes the briefing.""",
+   - Weather: {weather_brief(run.request, run.today)}
+   - Places: {holiday_brief(run.holidays)}
+2. When they have all returned, reply DONE and nothing else: a writer writes the briefing."""
+
+
+lead = Agent(
+    name="Lead",
+    instructions=lead_instructions,
     model=MODEL,
     model_settings=SETTINGS,
     tools=[weather, money, guide, places],

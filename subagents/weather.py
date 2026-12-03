@@ -42,6 +42,17 @@ def years_back(day: date, k: int) -> date:
         return day.replace(year=day.year - k, day=28)
 
 
+def weather_mode(request: TripRequest, today: date) -> tuple[str, date]:
+    """Which kind of weather the trip gets: "forecast" (every day within the 16-day forecast),
+    "historical" (every day beyond it), or "mixed". Also returns the last forecast day."""
+    last_forecast_day = today + timedelta(days=FORECAST_DAYS - 1)
+    if request.end_date <= last_forecast_day:
+        return "forecast", last_forecast_day
+    if request.start_date > last_forecast_day:
+        return "historical", last_forecast_day
+    return "mixed", last_forecast_day
+
+
 async def geocode(destination: str, country_code: str) -> dict | None:
     """The destination's best match in its country, or None when Open-Meteo knows no such place."""
     data = await get_json(GEOCODING, {"name": destination, "count": 1, "countryCode": country_code.upper(),
@@ -168,7 +179,8 @@ async def gather_weather(request: TripRequest, today: date | None = None) -> dic
 @function_tool
 async def get_weather(ctx: RunContextWrapper) -> str:
     """Get the daily weather for every day of the trip: a forecast within 16 days, historical averages after."""
-    return json.dumps(await gather_weather(ctx.context.request))
+    # The run's own today, so the data matches the mode the Lead's instructions announced
+    return json.dumps(await gather_weather(ctx.context.request, getattr(ctx.context, "today", None)))
 
 
 weather_agent = Agent(
