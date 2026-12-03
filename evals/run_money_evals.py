@@ -22,9 +22,10 @@ sys.path.insert(0, str(ROOT))
 from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import MoneyFindings, TripRequest  # noqa: E402
-from subagents.money import fetch_money_sections, fetch_rate, money_agent  # noqa: E402
+import subagents.money as money_module  # noqa: E402
+from subagents.money import money_agent  # noqa: E402
 
-from evals.record import guarded, save  # noqa: E402
+from evals.record import capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -72,11 +73,12 @@ async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
     start = date.today() + timedelta(days=30)
     request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=4),
                           request_text=f"Trip to {case['trip']['destination']}.")
-    t = case["trip"]
-    rate = await fetch_rate(t["home_currency"], t["local_currency"])
-    advice = await fetch_money_sections(t["country"])
-    result = await Runner.run(money_agent, f"Trip: {request.model_dump_json()}\nFocus: money",
-                              context=EvalRun(request), max_turns=6)
+    with capture(money_module, "gather_money") as seen:
+        result = await Runner.run(money_agent, f"Trip: {request.model_dump_json()}\nFocus: money",
+                                  context=EvalRun(request), max_turns=6)
+    if "result" not in seen:
+        return ["the agent never called its tool"], result.final_output
+    rate, advice = seen["result"]["rate"], seen["result"]["money_advice"]
     return check(case, result.final_output, rate, advice), result.final_output
 
 

@@ -24,9 +24,10 @@ sys.path.insert(0, str(ROOT))
 from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import TripRequest, WeatherFindings  # noqa: E402
-from subagents.weather import gather_weather, weather_agent  # noqa: E402
+import subagents.weather as weather_module  # noqa: E402
+from subagents.weather import weather_agent  # noqa: E402
 
-from evals.record import guarded, save  # noqa: E402
+from evals.record import capture, guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -80,9 +81,12 @@ async def run_case(case: dict) -> tuple[list[str], WeatherFindings | None]:
     start = date.today() + timedelta(days=case["start_in_days"])
     request = TripRequest(**case["trip"], start_date=start, end_date=start + timedelta(days=case["length_days"] - 1),
                           request_text=f"Trip to {case['trip']['destination']}.")
-    data = await gather_weather(request)
-    result = await Runner.run(weather_agent, f"Trip: {request.model_dump_json()}\nFocus: daily weather",
-                              context=EvalRun(request), max_turns=6)
+    with capture(weather_module, "gather_weather") as seen:
+        result = await Runner.run(weather_agent, f"Trip: {request.model_dump_json()}\nFocus: daily weather",
+                                  context=EvalRun(request), max_turns=6)
+    if "result" not in seen:
+        return ["the agent never called its tool"], result.final_output
+    data = seen["result"]
     return check(case, result.final_output, data), result.final_output
 
 

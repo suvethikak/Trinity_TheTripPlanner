@@ -7,6 +7,7 @@ failure messages. Results hold no private data, so they can be committed."""
 import json
 import os
 import subprocess
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -53,3 +54,22 @@ async def guarded(coro):
         return await coro
     except Exception as e:  # noqa: BLE001
         return [f"error: {type(e).__name__}: {str(e).splitlines()[0][:200]}"], None
+
+
+@contextmanager
+def capture(module, name: str):
+    """While active, record what module.<name> (an async data-gathering function the agent's tool
+    calls) returned, so a case is checked against the data the agent saw. Fetching the data a
+    second time in the eval doubles API calls and can get a different answer (a rate limit, say)."""
+    seen = {}
+    original = getattr(module, name)
+
+    async def wrapper(*args, **kwargs):
+        seen["result"] = await original(*args, **kwargs)
+        return seen["result"]
+
+    setattr(module, name, wrapper)
+    try:
+        yield seen
+    finally:
+        setattr(module, name, original)

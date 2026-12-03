@@ -119,7 +119,7 @@ guide_agent = Agent(
     instructions="""\
 You summarize the travel guide for a trip. Call get_guide_sections once.
 
-Return 3 to 5 facts a traveler needs, with ids G1, G2, ..., each citing the source URL of the
+Return 3 to 5 facts a traveler needs (never more than 5; a note counts as one of them), with ids G1, G2, ..., each citing the source URL of the
 section it came from, exactly as the tool gives it. Cover getting around and staying safe first,
 then eating and local customs; favor what the Focus asks for. Prefer concrete facts: a transit
 pass and its price, a scam or risky area by name, a dish or eating custom.
