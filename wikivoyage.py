@@ -33,19 +33,65 @@ async def fetch_article(title: str) -> tuple[str, str] | None:
     return page["title"], page["extract"]
 
 
+def _headings(text: str) -> list[tuple[int, str, int, int]]:
+    """Every heading as (level, name, start, end), in order. Level 2 is == Top ==."""
+    return [(len(m.group(1)), m.group(2).strip(), m.start(), m.end()) for m in _HEADING.finditer(text)]
+
+
+def _span_end(text: str, headings: list, i: int) -> int:
+    """Where heading i's section ends: at the next heading of the same or a higher level."""
+    return next((h[2] for h in headings[i + 1 :] if h[0] <= headings[i][0]), len(text))
+
+
+def _find(headings: list, heading: str) -> int | None:
+    """Index of the first heading matching a path like "Buy > Money", or None."""
+    path = [part.strip().lower() for part in heading.split(">")]
+    for i, h in enumerate(headings):
+        if h[1].lower() == path[-1] and _has_ancestors(headings, i, path[:-1]):
+            return i
+    return None
+
+
 def find_section(text: str, heading: str) -> str | None:
     """The text under a heading, its subsections included, or None.
 
     heading is a path from the top level, like "Buy > Money". A level may be skipped in the
     article: "Buy > Tips" also finds Buy > Shopping > Tips. Matching ignores case."""
-    path = [part.strip().lower() for part in heading.split(">")]
-    headings = [(len(m.group(1)), m.group(2).strip().lower(), m.start(), m.end()) for m in _HEADING.finditer(text)]
-    for i, (level, name, start, end) in enumerate(headings):
-        if name != path[-1] or not _has_ancestors(headings, i, path[:-1]):
+    headings = _headings(text)
+    i = _find(headings, heading)
+    if i is None:
+        return None
+    return text[headings[i][3] : _span_end(text, headings, i)].strip() or None
+
+
+def find_subsections(text: str, parent: str, keywords: tuple[str, ...], skip: tuple[str, ...] = ()) -> dict[str, str]:
+    """Every subsection under parent, at any depth, whose heading has a word starting with one of
+    keywords (case ignored), as {heading: text}, in article order.
+
+    A match nested in an earlier match is left out (its text is already there), and so is anything
+    inside a subsection of parent named in skip. Example: find_subsections(text, "Buy", ("card",))
+    finds Buy > Shopping > Credit and debit cards, but not the rest of Shopping."""
+    headings = _headings(text)
+    p = _find(headings, parent)
+    if p is None:
+        return {}
+    pattern = re.compile(r"\b(" + "|".join(re.escape(k) for k in keywords) + ")", re.IGNORECASE)
+    skipped = {s.lower() for s in skip}
+    found, covered_until = {}, -1
+    for i in range(p + 1, len(headings)):
+        level, name, start, end = headings[i]
+        if level <= headings[p][0]:
+            break
+        if start < covered_until:
             continue
-        stop = next((h[2] for h in headings[i + 1 :] if h[0] <= level), len(text))
-        return text[end:stop].strip() or None
-    return None
+        if name.lower() in skipped:
+            covered_until = _span_end(text, headings, i)
+        elif pattern.search(name):
+            covered_until = _span_end(text, headings, i)
+            body = text[end:covered_until].strip()
+            if body:
+                found[name] = body
+    return found
 
 
 def _has_ancestors(headings: list, i: int, ancestors: list[str]) -> bool:
@@ -57,7 +103,7 @@ def _has_ancestors(headings: list, i: int, ancestors: list[str]) -> bool:
             break
         if headings[j][0] < level:
             level = headings[j][0]
-            if headings[j][1] == wanted[-1]:
+            if headings[j][1].lower() == wanted[-1]:
                 wanted.pop()
     return not wanted
 

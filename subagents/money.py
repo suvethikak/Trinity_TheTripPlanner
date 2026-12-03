@@ -10,13 +10,15 @@ from agents import Agent, RunContextWrapper, function_tool
 from http_cache import NotFound, get_json
 from llm import SETTINGS, SUBAGENT_MODEL
 from schemas import MoneyFindings, TripRequest
-from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
+from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section, find_subsections
 
 FRANKFURTER = "https://api.frankfurter.dev/v1"
 FRANKFURTER_SOURCE = "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"
 TREND_DAYS = 90
 # Long sections cost tokens and add little: keep the start of each.
 MAX_SECTION_CHARS = 3000
+# Subsections of Buy kept besides Money: a heading word starting with one of these.
+MONEY_KEYWORDS = ("cash", "card", "credit", "atm", "tip")
 
 
 async def fetch_rate(home: str, local: str, today: date | None = None) -> dict:
@@ -57,8 +59,8 @@ async def fetch_rate(home: str, local: str, today: date | None = None) -> dict:
 async def fetch_money_sections(country: str) -> dict:
     """Cash, cards, and tipping text from the country's Wikivoyage article.
 
-    Uses Buy > Money; when that is missing, falls back to Buy > Cash, ATMs, and Credit cards.
-    Tipping comes from Buy > Tipping (or Buy > ... > Tips)."""
+    Uses Buy > Money, plus any other subsection under Buy whose heading is about cash, cards, ATMs,
+    or tipping (Mexico keeps cards under Buy > Shopping). Subsections inside Money are not repeated."""
     article = await fetch_article(country)
     if not article:
         return {"article_found": False, "money_section_missing": True, "sections": {},
@@ -69,23 +71,15 @@ async def fetch_money_sections(country: str) -> dict:
     money = find_section(text, "Buy > Money")
     if money:
         sections["Buy > Money"] = money
-    else:
-        for name in ("Cash", "ATMs", "Credit cards"):
-            found = find_section(text, f"Buy > {name}")
-            if found:
-                sections[f"Buy > {name}"] = found
-    for name in ("Tipping", "Tips"):
-        found = find_section(text, f"Buy > {name}")
-        if found:
-            sections[f"Buy > {name}"] = found
-            break
+    for name, body in find_subsections(text, "Buy", MONEY_KEYWORDS, skip=("Money",)).items():
+        sections[f"Buy > {name}"] = body
     sections = {k: v[:MAX_SECTION_CHARS] for k, v in sections.items()}
 
     result = {"article_found": True, "money_section_missing": money is None, "source": source, "sections": sections}
     if not sections:
-        result["note"] = f"The {title} article has no Buy > Money, Cash, ATMs, Credit cards, or Tipping section."
+        result["note"] = f"Wikivoyage's {title} article has no Buy > Money section and no section on cash, cards, ATMs, or tipping."
     elif money is None:
-        used = " and ".join(k.removeprefix("Buy > ") for k in sections if k not in ("Buy > Tipping", "Buy > Tips"))
+        used = ", ".join(k.removeprefix("Buy > ") for k in sections if not k.lower().startswith("buy > tip"))
         result["note"] = f"Wikivoyage's {title} article has no Buy > Money section, so cash and card advice comes from its {used} sections."
     return result
 

@@ -111,3 +111,17 @@ def test_gather_uses_home_currency_and_country(monkeypatch):
                           end_date=TODAY, home_currency="USD", local_currency="JPY", request_text="hi")
     run(money.gather_money(request))
     assert seen == [("USD", "JPY"), "Japan"]
+
+
+CARDS_UNDER_SHOPPING = (
+    "== Buy ==\n=== Money ===\nPesos.\n==== ATMs ====\nIn banks.\n=== Shopping ===\nMarkets.\n"
+    "==== Credit and debit cards ====\nVisa works.\n==== Bargaining ====\nHaggle.\n=== Tipping ===\n10%.\n"
+)
+
+
+def test_cards_outside_money_are_added_without_shopping_or_repeats(monkeypatch):
+    monkeypatch.setattr(wikivoyage, "get_json", wikivoyage_api(CARDS_UNDER_SHOPPING))
+    r = run(money.fetch_money_sections("Mexico"))
+    assert list(r["sections"]) == ["Buy > Money", "Buy > Credit and debit cards", "Buy > Tipping"]
+    assert r["sections"]["Buy > Credit and debit cards"] == "Visa works."
+    assert "Markets." not in str(r["sections"]) and "Haggle." not in str(r["sections"])

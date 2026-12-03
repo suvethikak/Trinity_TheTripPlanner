@@ -64,3 +64,13 @@ def test_get_section_fetches_article(monkeypatch):
 def test_get_section_missing_article(monkeypatch):
     monkeypatch.setattr(wikivoyage, "get_json", fake_api("", missing=True))
     assert asyncio.run(wikivoyage.get_section("Nowhere", "Buy > Money")) is None
+
+
+def test_subsections_by_keyword_any_depth_without_parent_text():
+    found = wikivoyage.find_subsections(ARTICLE, "Buy", ("tip", "atm"))
+    assert found == {"ATMs": "ATMs are everywhere.", "Tips": "Tip 10%.", "Tipping": "Not expected."}
+
+
+def test_subsections_skip_and_word_start_only():
+    found = wikivoyage.find_subsections(ARTICLE, "Buy", ("atm", "ping"), skip=("Money",))
+    assert found == {}  # ATMs is inside Money; "ping" is not at a word start in "Shopping"
