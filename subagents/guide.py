@@ -3,7 +3,8 @@ Wikivoyage article. Fixed sections looked up by heading, no semantic search.
 
 Money reads the COUNTRY article's Buy sections, so Guide reads the CITY article and skips Buy.
 A section the city article lacks is taken from the country article, and that is said in a note.
-Missing data is reported as missing, never filled in."""
+Missing data is reported as missing, never filled in: the tool's notes on a missing article or
+section become fact G1 in code (finish_guide), since the model sometimes left them out."""
 
 import json
 import re
@@ -12,7 +13,7 @@ from agents import Agent, RunContextWrapper, function_tool
 
 from http_cache import NotFound, Unavailable
 from llm import SETTINGS, SUBAGENT_MODEL
-from schemas import GuideFindings, TripRequest
+from schemas import Fact, GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
 
 # Top-level sections read, in order. Buy is left out: Money covers cash, cards, and tipping.
@@ -111,7 +112,34 @@ async def gather_guide(request: TripRequest) -> dict:
 @function_tool
 async def get_guide_sections(ctx: RunContextWrapper) -> str:
     """Get the destination's Wikivoyage sections: Get around, Eat, Stay safe, and Respect."""
-    return json.dumps(await gather_guide(ctx.context.request))
+    data = await gather_guide(ctx.context.request)
+    ctx.context.guide_data = data  # finish_guide adds its notes after the agent answers
+    return json.dumps(data)
+
+
+MAX_FACTS = 5
+# A fact that restates a note talks about Wikivoyage's articles, not the destination.
+_ABOUT_ARTICLES = re.compile(r"wikivoyage|\barticle\b", re.IGNORECASE)
+
+
+def _note_source(data: dict) -> str:
+    """Cite a section the note is about: the first one from another article than the city's,
+    else the first section; with no sections, Wikivoyage itself."""
+    sources = [s["source"] for s in data["sections"].values()]
+    city = data.get("destination_article")
+    other = [s for s in sources if not city or f"/wiki/{city.replace(' ', '_')}#" not in s]
+    return (other or sources or [f"Wikivoyage ({LICENSE})"])[0]
+
+
+def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
+    """The tool's notes as G1, then the model's facts (any that restate a note dropped), at most
+    MAX_FACTS in all, numbered G1, G2, ..."""
+    facts = list(findings.facts)
+    notes = (data or {}).get("notes") or []
+    if notes:
+        facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
+        facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data)))
+    return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}"}) for i, f in enumerate(facts[:MAX_FACTS], 1)])
 
 
 guide_agent = Agent(
@@ -122,8 +150,8 @@ You summarize the travel guide for a trip. Call get_guide_sections once.
 Return 3 to 5 facts a traveler needs, never more than 5, with ids G1, G2, ... Each fact cites the
 "source" of the section it came from, copied exactly. Sections can come from different articles
 (Stay safe from the country article, say), so never build a source URL yourself.
-If the tool gives notes (a missing article or a missing section), G1 states them, citing the
-source of a section the note is about; it counts toward the 5.
+If the tool gives notes (a missing article or a missing section), don't state them: code adds
+them as G1, so give at most 4 facts then.
 Cover getting around and staying safe first, then eating and local customs; favor what the Focus
 asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name, a
 dish or eating custom.

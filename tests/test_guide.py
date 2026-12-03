@@ -128,3 +128,63 @@ def test_gather_uses_destination_and_country(monkeypatch):
                           end_date=day, home_currency="USD", local_currency="JPY", request_text="hi")
     run(guide.gather_guide(request))
     assert seen == [("Kyoto", "Japan")]
+
+
+def _facts(*texts, source="https://en.wikivoyage.org/wiki/Kyoto#Get_around (Wikivoyage, CC BY-SA 4.0)"):
+    from schemas import Fact, GuideFindings
+
+    return GuideFindings(facts=[Fact(id=f"G{i}", text=t, source=source) for i, t in enumerate(texts, 1)])
+
+
+KYOTO_DATA = {
+    "destination_article": "Kyoto",
+    "sections": {
+        "Get around": {"text": "Buses.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Get_around (Wikivoyage, CC BY-SA 4.0)"},
+        "Stay safe": {"text": "Very safe.", "source": "https://en.wikivoyage.org/wiki/Japan#Stay_safe (Wikivoyage, CC BY-SA 4.0)"},
+    },
+    "notes": ["Wikivoyage's Kyoto article has no Stay safe section, so that part comes from the Japan article."],
+}
+
+
+def test_finish_adds_the_note_as_g1_citing_the_country_section():
+    out = guide.finish_guide(_facts("Take the bus.", "Pickpockets are rare.", "Try tofu."), KYOTO_DATA)
+    assert [f.id for f in out.facts] == ["G1", "G2", "G3", "G4"]
+    assert out.facts[0].text == KYOTO_DATA["notes"][0]
+    assert out.facts[0].source == KYOTO_DATA["sections"]["Stay safe"]["source"]
+    assert out.facts[1].text == "Take the bus."
+
+
+def test_finish_drops_a_restated_note_and_keeps_five_facts():
+    out = guide.finish_guide(
+        _facts("The Kyoto article lacks Stay safe; Wikivoyage's Japan article is used.", "A", "B", "C", "D", "E"),
+        KYOTO_DATA,
+    )
+    assert [f.text for f in out.facts] == [KYOTO_DATA["notes"][0], "A", "B", "C", "D"]
+
+
+def test_finish_without_notes_only_caps_and_renumbers():
+    data = dict(KYOTO_DATA, notes=[])
+    out = guide.finish_guide(_facts("A", "B", "C", "D", "E", "F"), data)
+    assert [(f.id, f.text) for f in out.facts] == [(f"G{i}", t) for i, t in enumerate("ABCDE", 1)]
+
+
+def test_finish_when_wikivoyage_was_unreachable():
+    data = {"destination_article": None, "sections": {}, "notes": ["Wikivoyage could not be reached."]}
+    out = guide.finish_guide(_facts(), data)
+    assert [(f.id, f.text) for f in out.facts] == [("G1", "Wikivoyage could not be reached.")]
+    assert out.facts[0].source == "Wikivoyage (CC BY-SA 4.0)"
+
+
+def test_tool_keeps_its_data_on_the_run(monkeypatch):
+    from types import SimpleNamespace
+
+    async def fake(request):
+        return KYOTO_DATA
+
+    monkeypatch.setattr(guide, "gather_guide", fake)
+    from agents.tool_context import ToolContext
+
+    run = SimpleNamespace(request=None)
+    ctx = ToolContext(context=run, tool_name="get_guide_sections", tool_call_id="c1", tool_arguments="{}")
+    out = asyncio.run(guide.get_guide_sections.on_invoke_tool(ctx, "{}"))
+    assert run.guide_data is KYOTO_DATA and '"Kyoto"' in out

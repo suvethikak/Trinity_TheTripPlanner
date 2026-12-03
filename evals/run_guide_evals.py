@@ -6,7 +6,8 @@ Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): as
 Checks: facts are G1, G2, ... (3 to 5), each cites one of the section URLs the tool returned,
 getting around and staying safe are covered, nothing about money (Money covers it), every number in
 a fact appears in the section it cites (a cheap check for made-up details), the right article was
-used, and a fallback to the country article is stated when one happened."""
+used, and a fallback to the country article is stated when one happened. The findings checked are
+what the app stores: the model's facts after finish_guide adds the tool's notes as G1."""
 
 import argparse
 import asyncio
@@ -24,7 +25,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import GuideFindings, TripRequest  # noqa: E402
 import subagents.guide as guide_module  # noqa: E402
-from subagents.guide import guide_agent  # noqa: E402
+from subagents.guide import finish_guide, guide_agent  # noqa: E402
 
 from evals.record import capture, guarded, save  # noqa: E402
 
@@ -85,7 +86,8 @@ async def run_case(case: dict) -> tuple[list[str], GuideFindings | None]:
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     data = seen["result"]
-    return check(case, result.final_output, data), result.final_output
+    out = finish_guide(result.final_output, data)  # what the app stores: the tool's notes as G1
+    return check(case, out, data), out
 
 
 async def main():

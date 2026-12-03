@@ -15,7 +15,7 @@ from holidays import load_holidays
 from llm import MODEL, SETTINGS
 from request_parser import needs_more, parse_trip
 from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
-from subagents.guide import guide_agent
+from subagents.guide import finish_guide, guide_agent
 from subagents.money import money_agent
 from subagents.places import places_agent
 from subagents.weather import weather_agent, weather_mode
@@ -40,6 +40,7 @@ class TripRun:
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
+    guide_data: dict | None = None  # what the Guide's tool returned, for finish_guide
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
 
@@ -57,8 +58,11 @@ async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: 
     run.called.add(slot)
     prompt = f"Trip: {run.request.model_dump_json()}\nFocus: {focus}"
     result = await Runner.run(agent, prompt, context=run, hooks=run.hooks, max_turns=6)
-    setattr(run, slot, result.final_output)
-    return result.final_output.model_dump_json()
+    findings = result.final_output
+    if slot == "guide":
+        findings = finish_guide(findings, run.guide_data)
+    setattr(run, slot, findings)
+    return findings.model_dump_json()
 
 
 @function_tool
