@@ -34,7 +34,7 @@ set_tracing_disabled(True)
 # "tips" alone also matches food ("beef tips"), so only the money senses of tip count.
 MONEY_WORDS = re.compile(r"\b(tipping|tipped|to tip|tips? (?:of|are|is)|gratuit\w*|atms?|credit cards?|debit cards?|exchange rates?|cash)\b",
                          re.IGNORECASE)
-FALLBACK_WORDS = ("no article", "has no", "does not mention", "comes from", "missing", "instead")
+FALLBACK_WORDS = ("no article", "has no", "does not mention", "comes from", "missing", "instead", "as a whole")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 

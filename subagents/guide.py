@@ -105,8 +105,8 @@ async def _fetch_guide_sections(destination: str, country: str) -> dict:
 
     if missing:
         notes.append(f"Wikivoyage has no {', '.join(missing)} section for {destination} or {country}.")
-    # Sections taken from the country article get their note in finish_guide, and only if a fact
-    # uses one: a note about Respect advice with no Respect fact told the traveler nothing.
+    # Sections taken from the country article are flagged on each fact that uses one (country_tag):
+    # a separate note about Respect advice reached a briefing that had no Respect fact.
     partial = {"city": city[0], "country": country, "sections": from_country} if from_country else None
     return {"destination_article": city[0] if city else None, "sections": sections, "notes": notes,
             "from_country": partial}
@@ -144,38 +144,34 @@ def _note_source(data: dict) -> str:
     return (other or sources or [f"Wikivoyage ({LICENSE})"])[0]
 
 
-def partial_note(data: dict, facts: list[Fact]) -> tuple[str, str] | None:
-    """The note for sections the city article lacks, naming only those a fact uses, and the source
-    of the first such section; None if no fact uses one."""
+def country_tag(data: dict, fact: Fact) -> str:
+    """For a fact from a section the city article lacks (taken from the country article), the words
+    saying it is country-wide advice; else "". Said on the fact itself, not in a separate note, so it
+    can't reach the briefing without the advice it is about."""
     partial = data.get("from_country")
     if not partial:
-        return None
-    sources = {h: data["sections"][h]["source"] for h in partial["sections"] if h in data["sections"]}
-    used = [h for h, s in sources.items() if any(f.source == s for f in facts)]
-    if not used:
-        return None
-    city, country = partial["city"], partial["country"]
-    text = (f"Wikivoyage's {city} article has no {_names(used, 'or')} section, so the {_names(used, 'and')} "
-            f"advice is for {country} as a whole, not {city} specifically.")
-    return text, sources[used[0]]
+        return ""
+    sources = {data["sections"][h]["source"] for h in partial["sections"] if h in data["sections"]}
+    if fact.source not in sources:
+        return ""
+    return f" This is general advice for {partial['country']} as a whole, not {partial['city']} specifically."
 
 
 def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
-    """The tool's notes as G1, then the model's facts (any that restate a note dropped, at most
-    MAX_FACTS of them), numbered G1, G2, ..., with any HTML entity the model wrote turned back into
-    its character."""
+    """The tool's notes (no city article, or one about another place, or Wikivoyage down) as G1,
+    then the model's facts (any that restate a note dropped, at most MAX_FACTS of them), numbered G1,
+    G2, ... A fact from a section only the country article has says so itself (country_tag), and
+    any HTML entity the model wrote is turned back into its character."""
     data = data or {}
     facts = list(findings.facts)
     if data.get("notes") or data.get("from_country"):
         facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
     facts = facts[:MAX_FACTS]
-    partial = partial_note(data, facts)
-    notes = ([partial[0]] if partial else []) + (data.get("notes") or [])
+    facts = [f.model_copy(update={"text": html.unescape(f.text) + country_tag(data, f)}) for f in facts]
+    notes = data.get("notes") or []
     if notes:
-        source = partial[1] if partial else _note_source(data)
-        facts.insert(0, Fact(id="G1", text=" ".join(notes), source=source))
-    return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}", "text": html.unescape(f.text)})
-                                for i, f in enumerate(facts, 1)])
+        facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data)))
+    return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}"}) for i, f in enumerate(facts, 1)])
 
 
 guide_agent = Agent(

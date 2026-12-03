@@ -148,26 +148,10 @@ KYOTO_DATA = {
     "notes": [],
     "from_country": {"city": "Kyoto", "country": "Japan", "sections": ["Stay safe", "Respect"]},
 }
-NOTE = "Wikivoyage's Kyoto article has no Stay safe section, so the Stay safe advice is for Japan as a whole, not Kyoto specifically."
+TAG = " This is general advice for Japan as a whole, not Kyoto specifically."
 SAFE = KYOTO_DATA["sections"]["Stay safe"]["source"]
 
 
-def test_finish_adds_the_note_as_g1_citing_the_country_section():
-    facts = _facts("Take the bus.", "Try tofu.")
-    facts.facts.insert(1, facts.facts[0].model_copy(update={"text": "Pickpockets are rare.", "source": SAFE}))
-    out = guide.finish_guide(facts, KYOTO_DATA)
-    assert [f.id for f in out.facts] == ["G1", "G2", "G3", "G4"]
-    assert out.facts[0].text == NOTE  # names Stay safe only: no fact uses Respect
-    assert out.facts[0].source == SAFE
-    assert out.facts[1].text == "Take the bus."
-
-
-def test_finish_drops_a_restated_note_and_keeps_five_facts_besides_the_note():
-    out = guide.finish_guide(
-        _facts("The Kyoto article lacks Stay safe; Wikivoyage's Japan article is used.", "A", "B", "C", "D", "E", source=SAFE),
-        KYOTO_DATA,
-    )
-    assert [f.text for f in out.facts] == [NOTE, "A", "B", "C", "D", "E"]
 
 
 def test_finish_without_notes_only_caps_and_renumbers():
@@ -230,14 +214,23 @@ def test_names():
     assert guide._names(["A", "B", "C"], "or") == "A, B or C"
 
 
-def test_no_note_when_no_fact_uses_a_country_section():
+def test_a_fact_from_a_country_section_says_so_itself():
+    facts = _facts("Take the bus.", "Try tofu.")
+    facts.facts.insert(1, facts.facts[0].model_copy(update={"text": "Pickpockets are rare.", "source": SAFE}))
+    out = guide.finish_guide(facts, KYOTO_DATA)
+    assert [(f.id, f.text) for f in out.facts] == [
+        ("G1", "Take the bus."), ("G2", "Pickpockets are rare." + TAG), ("G3", "Try tofu.")]
+
+
+def test_no_separate_note_for_sections_from_the_country_article():
     out = guide.finish_guide(_facts("Take the bus.", "Try tofu.", "Walk."), KYOTO_DATA)
     assert [f.text for f in out.facts] == ["Take the bus.", "Try tofu.", "Walk."]
 
 
-def test_note_names_only_the_country_sections_a_fact_uses():
-    respect = "https://en.wikivoyage.org/wiki/Japan#Respect (Wikivoyage, CC BY-SA 4.0)"
-    data = dict(KYOTO_DATA, sections=dict(KYOTO_DATA["sections"], Respect={"text": "Bow.", "source": respect}))
-    out = guide.finish_guide(_facts("Bow.", source=respect), data)
-    assert out.facts[0].text == ("Wikivoyage's Kyoto article has no Respect section, so the Respect advice "
-                                 "is for Japan as a whole, not Kyoto specifically.")
+def test_whole_guide_note_is_g1_and_a_restated_note_is_dropped():
+    data = {"destination_article": None, "from_country": None,
+            "sections": {"Get around": {"text": "Trains.", "source": "https://en.wikivoyage.org/wiki/Japan#Get_around (Wikivoyage, CC BY-SA 4.0)"}},
+            "notes": ["Wikivoyage has no article named Nowhereville, so this guide is general advice for Japan as a whole, not Nowhereville specifically."]}
+    out = guide.finish_guide(_facts("Wikivoyage has no Nowhereville article.", "A", "B", "C", "D", "E", "F"), data)
+    assert [f.text for f in out.facts] == [data["notes"][0], "A", "B", "C", "D", "E"]
+    assert out.facts[0].source == data["sections"]["Get around"]["source"]

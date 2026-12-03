@@ -52,9 +52,10 @@ Write a short trip briefing in markdown from the facts you're given, and nothing
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
 - End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
   "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
-- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), and G1.
-  G1 is the guide's top fact, or its note that the guide advice is for the whole country, not the
-  city: keep that meaning plain. Say which holiday closes which place, and say when a place's
+- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
+  least one more Guide fact. G1 is the guide's top fact, or its note that the guide is general
+  advice for the whole country, not the city; a Guide fact may also say it is country-wide advice.
+  Keep that meaning plain. Say which holiday closes which place, and say when a place's
   hours are unknown.
 - Copy numbers and dates from the facts exactly. Do no arithmetic and no unit conversions, and
   add nothing from general knowledge.
@@ -151,9 +152,15 @@ def unbacked_numbers(sentence: str, book: dict[str, Fact], free: set[float]) -> 
 def missing_ids(book: dict[str, Fact], cited: list[str]) -> list[str]:
     """Facts the briefing must have but doesn't: every W, H, and P fact, M1 (the exchange rate, or
     that there is none), and G1 (the guide's note that its advice is for the whole country, when
-    there is one: see finish_guide in subagents/guide.py; else its top fact)."""
+    there is one: see finish_guide in subagents/guide.py; else its top fact), plus one more G fact
+    when there is one, so a note never stands without any guide advice."""
     cited = [i for i in cited if i in book]
-    return [i for i in book if (i[0] in ALL_REQUIRED or i in REQUIRED_IDS) and i not in cited]
+    missing = [i for i in book if (i[0] in ALL_REQUIRED or i in REQUIRED_IDS) and i not in cited]
+    # G1 may be only a note about where the guide comes from: also use one real guide tip.
+    tips = [i for i in book if i[0] == "G" and i != "G1"]
+    if tips and not any(i in tips for i in cited):
+        missing.append(tips[0])
+    return sorted(missing, key=list(book).index)
 
 
 def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:
