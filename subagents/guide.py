@@ -6,6 +6,7 @@ A section the city article lacks is taken from the country article, and that is 
 Missing data is reported as missing, never filled in: the tool's notes on a missing article or
 section become fact G1 in code (finish_guide), since the model sometimes left them out."""
 
+import html
 import json
 import re
 
@@ -114,7 +115,8 @@ async def get_guide_sections(ctx: RunContextWrapper) -> str:
     """Get the destination's Wikivoyage sections: Get around, Eat, Stay safe, and Respect."""
     data = await gather_guide(ctx.context.request)
     ctx.context.guide_data = data  # finish_guide adds its notes after the agent answers
-    return json.dumps(data)
+    # Real characters, not \u00e9 escapes: given escapes, the model wrote HTML entities (Sacr&#233;-C&#339;ur).
+    return json.dumps(data, ensure_ascii=False)
 
 
 MAX_FACTS = 5
@@ -133,13 +135,15 @@ def _note_source(data: dict) -> str:
 
 def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
     """The tool's notes as G1, then the model's facts (any that restate a note dropped), at most
-    MAX_FACTS in all, numbered G1, G2, ..."""
+    MAX_FACTS in all, numbered G1, G2, ..., with any HTML entity the model wrote turned back into
+    its character."""
     facts = list(findings.facts)
     notes = (data or {}).get("notes") or []
     if notes:
         facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
         facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data)))
-    return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}"}) for i, f in enumerate(facts[:MAX_FACTS], 1)])
+    return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}", "text": html.unescape(f.text)})
+                                for i, f in enumerate(facts[:MAX_FACTS], 1)])
 
 
 guide_agent = Agent(

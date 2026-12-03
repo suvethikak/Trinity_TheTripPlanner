@@ -188,3 +188,22 @@ def test_tool_keeps_its_data_on_the_run(monkeypatch):
     ctx = ToolContext(context=run, tool_name="get_guide_sections", tool_call_id="c1", tool_arguments="{}")
     out = asyncio.run(guide.get_guide_sections.on_invoke_tool(ctx, "{}"))
     assert run.guide_data is KYOTO_DATA and '"Kyoto"' in out
+
+
+def test_finish_turns_html_entities_back_into_characters():
+    out = guide.finish_guide(_facts("At Sacr&#233;-C&#339;ur, watch for string muggers."), dict(KYOTO_DATA, notes=[]))
+    assert out.facts[0].text == "At Sacré-Cœur, watch for string muggers."
+
+
+def test_tool_sends_real_characters(monkeypatch):
+    from types import SimpleNamespace
+
+    from agents.tool_context import ToolContext
+
+    async def fake(request):
+        return {"destination_article": "Paris", "sections": {"Eat": {"text": "Crêpes à Montréal", "source": "s"}}, "notes": []}
+
+    monkeypatch.setattr(guide, "gather_guide", fake)
+    ctx = ToolContext(context=SimpleNamespace(request=None), tool_name="get_guide_sections", tool_call_id="c1", tool_arguments="{}")
+    out = asyncio.run(guide.get_guide_sections.on_invoke_tool(ctx, "{}"))
+    assert "Crêpes à Montréal" in out

@@ -102,7 +102,7 @@ async def gather_money(request: TripRequest) -> dict:
 async def get_money_info(ctx: RunContextWrapper) -> str:
     """Get today's exchange rate from the traveler's home currency, its 90-day trend, and the
     country's Wikivoyage advice on cash, cards, and tipping."""
-    return json.dumps(await gather_money(ctx.context.request))
+    return json.dumps(await gather_money(ctx.context.request), ensure_ascii=False)  # real characters, not \u escapes
 
 
 money_agent = Agent(
