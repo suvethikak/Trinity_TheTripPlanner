@@ -24,7 +24,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 from schemas import MoneyFindings, TripRequest  # noqa: E402
 from subagents.money import fetch_money_sections, fetch_rate, money_agent  # noqa: E402
 
-from evals.record import save  # noqa: E402
+from evals.record import guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -88,7 +88,7 @@ async def main():
     cases = json.loads((Path(__file__).parent / "money_cases.json").read_text())[: args.limit]
     passed = 0
     for case in cases:
-        fails, out = await run_case(case)
+        fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
             save("money", case["name"], fails)

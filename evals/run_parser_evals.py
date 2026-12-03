@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evals.record import save  # noqa: E402
+from evals.record import guarded, save  # noqa: E402
 from request_parser import parse_trip  # noqa: E402
 
 
@@ -49,11 +49,14 @@ async def main():
     passed = 0
     for case in cases:
         form = {k: (date.fromisoformat(v) if k.endswith("_date") and v else v) for k, v in case["form"].items()}
-        out = await parse_trip(form)
-        fails = check(case["expect"], out)
+        async def run(form=form, expect=case["expect"]):
+            out = await parse_trip(form)
+            return check(expect, out), out
+
+        fails, out = await guarded(run())
         passed += not fails
         if args.save:
-            save("parser", case["name"], fails, notes=out.notes, problems=out.problems)
+            save("parser", case["name"], fails, notes=out.notes if out else [], problems=out.problems if out else [])
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

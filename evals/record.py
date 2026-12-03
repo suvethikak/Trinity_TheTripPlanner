@@ -44,3 +44,12 @@ def save(suite: str, case: str, fails: list[str], **extra) -> None:
     }
     with open(RESULTS / f"{suite}.jsonl", "a") as f:
         f.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+
+async def guarded(coro):
+    """Await one case's (fails, output). A model or API error (a 429 after the SDK's retries, say)
+    fails that case with the error instead of stopping the whole run."""
+    try:
+        return await coro
+    except Exception as e:  # noqa: BLE001
+        return [f"error: {type(e).__name__}: {str(e).splitlines()[0][:200]}"], None

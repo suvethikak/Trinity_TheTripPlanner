@@ -25,7 +25,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 from schemas import GuideFindings, TripRequest  # noqa: E402
 from subagents.guide import fetch_guide_sections, guide_agent  # noqa: E402
 
-from evals.record import save  # noqa: E402
+from evals.record import guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -90,7 +90,7 @@ async def main():
     cases = json.loads((Path(__file__).parent / "guide_cases.json").read_text())[: args.limit]
     passed = 0
     for case in cases:
-        fails, out = await run_case(case)
+        fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
             save("guide", case["name"], fails)

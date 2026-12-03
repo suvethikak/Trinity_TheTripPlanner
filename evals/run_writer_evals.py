@@ -24,7 +24,7 @@ from agents import set_tracing_disabled  # noqa: E402
 from schemas import Fact, TripRequest  # noqa: E402
 from writer import Briefing, fact_book, ids_in, write_briefing  # noqa: E402
 
-from evals.record import save  # noqa: E402
+from evals.record import guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -71,17 +71,18 @@ async def main():
     cases = json.loads((Path(__file__).parent / "writer_cases.json").read_text())[: args.limit]
     passed = retried = 0
     for case in cases:
-        fails, out = await run_case(case)
+        fails, out = await guarded(run_case(case))
         passed += not fails
         if args.save:
-            save("writer", case["name"], fails, first_problems=out.first_problems, added=out.added)
-        retried += bool(out.first_problems)
-        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}  (first draft problems: {len(out.first_problems)})")
+            save("writer", case["name"], fails, first_problems=out.first_problems if out else [], added=out.added if out else [])
+        first = out.first_problems if out else []
+        retried += bool(first)
+        print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}  (first draft problems: {len(first)})")
         for f in fails:
             print(f"      - {f}")
-        for p in out.first_problems:
+        for p in first:
             print(f"      first draft: {p}")
-        if args.show:
+        if args.show and out:
             print("\n" + out.markdown + "\n")
     print(f"\n{passed}/{len(cases)} passed, {retried} needed the retry")
 
