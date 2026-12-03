@@ -1,6 +1,35 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
 # Trip Briefing Agent (Agentic AI final project)
 
 Two-person team project. Deployed to Google Cloud Run with continuous deployment from GitHub.
+ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (a planning doc, not DESIGN.md).
+
+## Commands
+- Auth once: `gcloud auth application-default login` (Gemini runs on Vertex AI with gcloud credentials; no API key).
+- Run locally: `DEV_MODE=1 uv run app.py`, then open http://localhost:8000. Drop `DEV_MODE` only for evals and the demo.
+- `VERTEXAI_PROJECT` overrides the billed GCP project (default set in llm.py).
+- No tests or eval suite exist yet. When added, unit tests must stub the model (see Cost rules).
+
+## Architecture
+Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
+
+Request flow (`trip_briefing` in app.py), streamed to the page as Server-Sent Events from `GET /run`:
+1. Parser agent: form + free text -> `TripRequest` (structured output).
+2. Holidays: `fetch_holidays` in holidays.py, in code, plus `holiday_facts` (H1, H2, ...).
+3. Lead agent: calls the four sub-agent tools (`weather`, `money`, `guide`, `places`) in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, and enforces one call per sub-agent (`MAX_SUBAGENTS`).
+4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings.
+
+Key pieces:
+- llm.py: the one place models are set (`MODEL` for Parser/Lead/Writer, `SUBAGENT_MODEL`, `DEV_MODE` switch, shared `SETTINGS` with timeout and retries).
+- schemas.py: the agreed data shapes between Person A and Person B. Change only after both agree. Every finding carries `Fact`s with source-prefixed ids (W, M, G, P, H) for the Writer to cite.
+- `TripRun` (app.py): per-run state passed as the Agents SDK run context; sub-agent tools read `ctx.context.request` and `ctx.context.holidays` from it. The model never sees it.
+- context_panel.py + context-panel.js: the class example's live context panel. `PanelHooks` records every agent's message list; the page polls `GET /context`. Run state lives in the in-memory `sessions` dict (single process).
+- index.html: the trip form and briefing view; opens the `/run` EventSource.
+
+Current state: scaffolding only. holidays.py and every sub-agent tool return stub data shaped like the real APIs; replace one stub at a time, keeping the output shape. The Writer still has the class example's link-citing prompt: the fact-ID check and one retry are not built yet.
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
