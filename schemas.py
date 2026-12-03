@@ -52,9 +52,15 @@ class ClosureStatus(BaseModel):
 
 
 class Fact(BaseModel):
-    """One citable fact. The Writer cites facts by id; code checks every id exists."""
+    """One citable fact. The Writer cites facts by id; code checks every id exists.
 
-    id: str = Field(description="Prefix by source plus a number: W1, M1, G1, P1, H1")
+    The Writer (writer.py) relies on the id letters: every W (weather), H (holiday), and P (places)
+    fact must be in the briefing, so Places gives one P fact per place closed or unknown on a holiday,
+    not one per closure row. M1 is always the exchange rate (or that there is none), and is required
+    too. At least one G (guide) fact is used; other M and G facts are optional."""
+
+    id: str = Field(description="Source letter plus a number from 1, one of W, H, P, M, G: e.g. W1, M1. "
+                                "M1 is always the exchange rate, or that there is none")
     text: str
     source: str = Field(description="URL or name of the data source")
 
