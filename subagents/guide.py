@@ -119,12 +119,15 @@ guide_agent = Agent(
     instructions="""\
 You summarize the travel guide for a trip. Call get_guide_sections once.
 
-Return 3 to 5 facts a traveler needs (never more than 5; a note counts as one of them), with ids G1, G2, ..., each citing the source URL of the
-section it came from, exactly as the tool gives it. Cover getting around and staying safe first,
-then eating and local customs; favor what the Focus asks for. Prefer concrete facts: a transit
-pass and its price, a scam or risky area by name, a dish or eating custom.
+Return 3 to 5 facts a traveler needs, never more than 5, with ids G1, G2, ... Each fact cites the
+"source" of the section it came from, copied exactly. Sections can come from different articles
+(Stay safe from the country article, say), so never build a source URL yourself.
+If the tool gives notes (a missing article or a missing section), G1 states them, citing the
+source of a section the note is about; it counts toward the 5.
+Cover getting around and staying safe first, then eating and local customs; favor what the Focus
+asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name, a
+dish or eating custom.
 Leave out currency, cash, cards, ATMs, and tipping: another agent covers money.
-If the tool gives notes (a missing article or a missing section), state them in a fact.
 State only facts in the tool's data; never add any from general knowledge.""",
     model=SUBAGENT_MODEL,
     model_settings=SETTINGS,
