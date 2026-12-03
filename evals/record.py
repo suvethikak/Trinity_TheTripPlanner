@@ -1,0 +1,46 @@
+"""Save eval results so runs can be compared later (tuning rounds, the final DESIGN.md run).
+
+Each runner's --save appends one JSON line per case to evals/results/<suite>.jsonl. A line holds the
+run id (one per command), time, git commit, models, DEV_MODE, the case name, pass or fail, and the
+failure messages. Results hold no private data, so they can be committed."""
+
+import json
+import os
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+from llm import MODEL, SUBAGENT_MODEL
+
+RESULTS = Path(__file__).parent / "results"
+RUN_ID = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _commit() -> str:
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                             cwd=Path(__file__).parent, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True,
+                               cwd=Path(__file__).parent).stdout.strip()
+        return out + ("-dirty" if dirty else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def save(suite: str, case: str, fails: list[str], **extra) -> None:
+    """Append one case's result to evals/results/<suite>.jsonl."""
+    RESULTS.mkdir(exist_ok=True)
+    line = {
+        "run_id": RUN_ID,
+        "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "commit": _commit(),
+        "model": MODEL.model,
+        "subagent_model": SUBAGENT_MODEL.model,
+        "dev_mode": bool(os.environ.get("DEV_MODE")),
+        "case": case,
+        "passed": not fails,
+        "fails": fails,
+        **extra,
+    }
+    with open(RESULTS / f"{suite}.jsonl", "a") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")

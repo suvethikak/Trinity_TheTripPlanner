@@ -1,11 +1,12 @@
 """Offline eval for the holidays fetch: known trips, known public holidays. No model calls (code
 only, one or two Nager.Date calls per case), so it is free to run.
 
-    uv run python evals/run_holiday_evals.py
+    uv run python evals/run_holiday_evals.py [--save]
 
 Checks each case's holidays (date, name, national or regional, regions) against the expected list,
 and that the facts are H1..Hn, one per holiday, or a single H1 saying there are none."""
 
+import argparse
 import asyncio
 import json
 import sys
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from holidays import load_holidays  # noqa: E402
 from schemas import TripRequest  # noqa: E402
+from evals.record import save  # noqa: E402
 
 
 def check(case: dict, holidays, facts) -> list[str]:
@@ -32,6 +34,9 @@ def check(case: dict, holidays, facts) -> list[str]:
 
 
 async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
+    args = parser.parse_args()
     cases = json.loads((Path(__file__).parent / "holiday_cases.json").read_text())
     passed = 0
     for case in cases:
@@ -39,6 +44,8 @@ async def main():
         holidays, facts = await load_holidays(request)
         fails = check(case, holidays, facts)
         passed += not fails
+        if args.save:
+            save("holiday", case["name"], fails)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

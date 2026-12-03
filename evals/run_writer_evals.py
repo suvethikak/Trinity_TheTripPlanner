@@ -1,7 +1,7 @@
 """Offline eval for the Writer: give it fixed findings (no sub-agents, no APIs) and check the briefing.
 Calls Gemini 1 or 2 times per case (2 when the first draft fails a check): ask before running.
 
-    uv run python evals/run_writer_evals.py --limit 4
+    uv run python evals/run_writer_evals.py --limit 4 [--save]
 
 Checks: the Writer's draft passes the code checks within its one retry (no unknown or repeated IDs,
 every weather, holiday, and places fact and M1 used, at least one guide fact, no typed number
@@ -23,6 +23,8 @@ from agents import set_tracing_disabled  # noqa: E402
 
 from schemas import Fact, TripRequest  # noqa: E402
 from writer import Briefing, fact_book, ids_in, write_briefing  # noqa: E402
+
+from evals.record import save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -64,12 +66,15 @@ async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
     parser.add_argument("--show", action="store_true", help="Print each briefing")
+    parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
     cases = json.loads((Path(__file__).parent / "writer_cases.json").read_text())[: args.limit]
     passed = retried = 0
     for case in cases:
         fails, out = await run_case(case)
         passed += not fails
+        if args.save:
+            save("writer", case["name"], fails, first_problems=out.first_problems, added=out.added)
         retried += bool(out.first_problems)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}  (first draft problems: {len(out.first_problems)})")
         for f in fails:

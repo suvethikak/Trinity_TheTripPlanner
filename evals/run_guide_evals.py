@@ -1,7 +1,7 @@
 """Offline eval for the Guide sub-agent: run it on known trips and check its findings against the
 Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): ask before running.
 
-    uv run python evals/run_guide_evals.py --limit 4
+    uv run python evals/run_guide_evals.py --limit 4 [--save]
 
 Checks: facts are G1, G2, ... (3 to 5), each cites one of the section URLs the tool returned,
 getting around and staying safe are covered, nothing about money (Money covers it), every number in
@@ -24,6 +24,8 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import GuideFindings, TripRequest  # noqa: E402
 from subagents.guide import fetch_guide_sections, guide_agent  # noqa: E402
+
+from evals.record import save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -83,12 +85,15 @@ async def run_case(case: dict) -> tuple[list[str], GuideFindings | None]:
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
     cases = json.loads((Path(__file__).parent / "guide_cases.json").read_text())[: args.limit]
     passed = 0
     for case in cases:
         fails, out = await run_case(case)
         passed += not fails
+        if args.save:
+            save("guide", case["name"], fails)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

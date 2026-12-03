@@ -1,7 +1,7 @@
 """Offline eval for the Money sub-agent: run it on known trips and check its findings against
 the APIs' own data. Calls Gemini (about 2 calls per case): ask before running.
 
-    uv run python evals/run_money_evals.py --limit 4
+    uv run python evals/run_money_evals.py --limit 4 [--save]
 
 Rates move daily, so the known answers are checks, not fixed numbers: the rate must be within 0.5%
 of Frankfurter's on the day (or null when Frankfurter has none), facts must be M1, M2, ... with a
@@ -23,6 +23,8 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import MoneyFindings, TripRequest  # noqa: E402
 from subagents.money import fetch_money_sections, fetch_rate, money_agent  # noqa: E402
+
+from evals.record import save  # noqa: E402
 
 set_tracing_disabled(True)
 
@@ -81,12 +83,15 @@ async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
     cases = json.loads((Path(__file__).parent / "money_cases.json").read_text())[: args.limit]
     passed = 0
     for case in cases:
         fails, out = await run_case(case)
         passed += not fails
+        if args.save:
+            save("money", case["name"], fails)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

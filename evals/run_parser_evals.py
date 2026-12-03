@@ -1,11 +1,12 @@
 """Offline eval for the Parser and its code checks: vague and incomplete requests. One Parser model
 call per case (4 in all) plus an Open-Meteo geocoding call; the Lead and sub-agents never run.
 
-    uv run python evals/run_parser_evals.py [N]    # N: run only the first N cases
+    uv run python evals/run_parser_evals.py --limit 4 [--save]
 
 Checks dates read from free text, that missing dates and unknown cities stop the run with a
 question, and that a home currency implied by the request is used without a default note."""
 
+import argparse
 import asyncio
 import json
 import sys
@@ -15,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from evals.record import save  # noqa: E402
 from request_parser import parse_trip  # noqa: E402
 
 
@@ -39,14 +41,19 @@ def check(expect: dict, out) -> list[str]:
 
 
 async def main():
-    cases = json.loads((Path(__file__).parent / "parser_cases.json").read_text())
-    cases = cases[: int(sys.argv[1])] if len(sys.argv) > 1 else cases
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
+    args = parser.parse_args()
+    cases = json.loads((Path(__file__).parent / "parser_cases.json").read_text())[: args.limit]
     passed = 0
     for case in cases:
         form = {k: (date.fromisoformat(v) if k.endswith("_date") and v else v) for k, v in case["form"].items()}
         out = await parse_trip(form)
         fails = check(case["expect"], out)
         passed += not fails
+        if args.save:
+            save("parser", case["name"], fails, notes=out.notes, problems=out.problems)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")
