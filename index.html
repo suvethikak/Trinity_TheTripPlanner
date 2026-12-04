@@ -11,6 +11,21 @@
             crossorigin="anonymous"
         ></script>
         <style>
+            /* Travel theme: one deep-teal accent on a warm off-white page, white rounded cards */
+            :root {
+                --accent: #0f766e;
+                --accent-dark: #115e59;
+                --accent-soft: #e6f2f0;
+                --page: #f7f4ee;
+                --card: #ffffff;
+                --card-2: #fbfaf7;
+                --ink: #1f2933;
+                --muted: #5b6672;
+                --line: #e6e1d8;
+                --warm: #b45309;
+                --shadow: 0 1px 2px rgba(31, 41, 51, 0.06), 0 6px 18px rgba(31, 41, 51, 0.06);
+                --radius: 12px;
+            }
             * {
                 box-sizing: border-box;
                 margin: 0;
@@ -19,65 +34,142 @@
             body {
                 font-family: system-ui, sans-serif;
                 padding: 2rem;
-                color: #111;
+                color: var(--ink);
+                background: var(--page);
             }
-            /* The context panel (context-panel.js) starts hidden; the header button shows it */
+            /* The context panel (context-panel.js) starts hidden; the header link shows it */
             body.ctx-hidden {
                 margin-right: 0;
             }
             body.ctx-hidden #context-panel {
                 display: none;
             }
+            a {
+                color: var(--accent);
+            }
             main {
-                max-width: 760px;
+                max-width: 780px;
                 margin: 0 auto;
                 display: flex;
                 flex-direction: column;
-                gap: 1.5rem;
+                gap: 1.25rem;
             }
+            svg.i {
+                width: 1.15em;
+                height: 1.15em;
+                vertical-align: -0.2em;
+                flex: none;
+            }
+
+            /* Header */
             header {
                 display: flex;
                 gap: 1rem;
-                align-items: flex-start;
+                align-items: center;
                 justify-content: space-between;
             }
-            section.box {
-                border: 1px solid #e0e0e0;
-                padding: 1.25rem 1.5rem;
+            .brand {
+                display: flex;
+                gap: 0.75rem;
+                align-items: center;
+            }
+            .brand .logo {
+                color: var(--accent);
+                display: flex;
+            }
+            .brand .logo svg {
+                width: 2.4rem;
+                height: 2.4rem;
             }
             h1 {
-                font-size: 1.4rem;
+                font-size: 1.5rem;
                 font-weight: 700;
+                letter-spacing: -0.01em;
             }
             h1 .sub {
                 display: block;
-                margin-top: 0.25rem;
-                font-size: 0.85rem;
+                margin-top: 0.15rem;
+                font-size: 0.9rem;
                 font-weight: 400;
-                color: #555;
+                color: var(--muted);
+            }
+            button.link {
+                background: none;
+                border: none;
+                color: var(--accent);
+                text-transform: none;
+                letter-spacing: 0;
+                font-size: 0.85rem;
+                padding: 0.4rem 0.2rem;
+                text-decoration: underline;
+                text-underline-offset: 3px;
+                white-space: nowrap;
+            }
+
+            section.box {
+                background: var(--card);
+                border-radius: var(--radius);
+                box-shadow: var(--shadow);
+                padding: 1.25rem 1.5rem;
             }
             h2 {
                 font-size: 0.75rem;
                 text-transform: uppercase;
-                letter-spacing: 0.05em;
-                color: #777;
-                font-weight: 400;
+                letter-spacing: 0.06em;
+                color: var(--accent);
+                font-weight: 600;
                 margin-bottom: 0.75rem;
                 display: flex;
                 justify-content: space-between;
                 align-items: baseline;
+                gap: 1rem;
             }
             h3 {
-                font-size: 1rem;
-                font-weight: 600;
-                margin-bottom: 0.5rem;
+                font-size: 1.05rem;
+                font-weight: 650;
+                margin-bottom: 0.6rem;
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+            h3 .i,
+            h2 .i {
+                color: var(--accent);
+            }
+
+            /* Examples and form */
+            .examples {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+                align-items: center;
+                margin-bottom: 1rem;
+            }
+            .examples span {
+                font-size: 0.8rem;
+                color: var(--muted);
+            }
+            button.chip {
+                background: var(--accent-soft);
+                color: var(--accent-dark);
+                border: 1px solid transparent;
+                border-radius: 999px;
+                padding: 0.4rem 0.85rem;
+                font-size: 0.8rem;
+                text-transform: none;
+                letter-spacing: 0;
+            }
+            button.chip:hover {
+                border-color: var(--accent);
             }
             #task input,
             #task textarea {
                 width: 100%;
                 padding: 0.6rem 0;
                 border: none;
-                border-bottom: 1px solid #e0e0e0;
+                border-bottom: 1px solid var(--line);
+                background: transparent;
+                color: var(--ink);
                 font-size: 1rem;
                 outline: none;
                 font-family: inherit;
@@ -96,12 +188,12 @@
             }
             #task input:focus,
             #task textarea:focus {
-                border-bottom-color: #000;
+                border-bottom-color: var(--accent);
             }
             #task label {
                 display: block;
                 font-size: 0.75rem;
-                color: #777;
+                color: var(--muted);
             }
             #task label + label,
             #task .row + label {
@@ -110,25 +202,86 @@
             #run {
                 margin-top: 1rem;
             }
+            #trip-line {
+                display: flex;
+                gap: 1rem;
+                align-items: center;
+                justify-content: space-between;
+                font-size: 0.95rem;
+            }
             button {
                 padding: 0.75rem 1.5rem;
-                background: #000;
+                background: var(--accent);
                 color: #fff;
                 border: none;
+                border-radius: 8px;
                 font-size: 0.75rem;
                 text-transform: uppercase;
-                letter-spacing: 0.05em;
+                letter-spacing: 0.06em;
                 cursor: pointer;
+                font-family: inherit;
+            }
+            button:hover {
+                background: var(--accent-dark);
+            }
+            button:focus-visible,
+            .tip:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: 2px;
             }
             button:disabled {
-                opacity: 0.3;
+                opacity: 0.4;
             }
             button.quiet {
                 background: none;
-                color: #111;
-                border: 1px solid #ccc;
-                padding: 0.4rem 0.8rem;
+                color: var(--accent);
+                border: 1px solid var(--line);
+                padding: 0.45rem 0.9rem;
                 white-space: nowrap;
+            }
+            button.quiet:hover {
+                border-color: var(--accent);
+            }
+
+            /* Progress */
+            #status {
+                color: var(--muted);
+                text-transform: none;
+                letter-spacing: 0;
+                font-weight: 400;
+            }
+            #progress {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+                align-items: center;
+            }
+            .step {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.35rem;
+                padding: 0.35rem 0.7rem;
+                border-radius: 999px;
+                font-size: 0.8rem;
+                border: 1px solid var(--line);
+                color: var(--muted);
+                background: var(--card-2);
+            }
+            .step.working {
+                color: var(--warm);
+                border-color: #f3d9b1;
+                background: #fff8ec;
+            }
+            .step.done {
+                color: var(--accent-dark);
+                border-color: #b9dcd6;
+                background: var(--accent-soft);
+            }
+            .step.working .i {
+                animation: spin 1.2s linear infinite;
+            }
+            #steps-toggle {
+                margin-top: 0.75rem;
             }
             #activity {
                 list-style: none;
@@ -136,24 +289,56 @@
                 line-height: 1.7;
                 max-height: 12rem;
                 overflow-y: auto;
+                margin-top: 0.5rem;
+                color: var(--muted);
             }
             #activity .agent {
                 font-weight: 600;
+                color: var(--ink);
             }
             #activity .error {
-                color: #dc2626;
+                color: #b91c1c;
             }
-            #status {
-                color: #777;
-                text-transform: none;
-                letter-spacing: 0;
+
+            /* Loading: a plane circling a line-drawn globe */
+            #loading {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.5rem;
+                padding: 1.5rem 0;
+                color: var(--accent);
             }
+            #loading p {
+                color: var(--muted);
+                font-size: 0.9rem;
+            }
+            .globe {
+                width: 88px;
+                height: 88px;
+            }
+            .globe .orbit {
+                transform-origin: 44px 44px;
+                animation: spin 3.2s linear infinite;
+            }
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .globe .orbit,
+                .step.working .i {
+                    animation: none;
+                }
+            }
+
             .empty,
             .muted {
-                color: #777;
+                color: var(--muted);
             }
             .loading {
-                color: #777;
+                color: var(--muted);
                 font-style: italic;
             }
             [hidden] {
@@ -168,44 +353,86 @@
                 white-space: nowrap;
             }
 
-            /* Summary strip */
+            /* Trip header card */
             #strip {
+                background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
+                color: #fff;
+                border-radius: var(--radius);
+                padding: 1.1rem 1.25rem;
+                margin-bottom: 1.25rem;
+                display: flex;
+                flex-direction: column;
+                gap: 0.9rem;
+            }
+            #strip .trip-top {
+                display: flex;
+                gap: 1rem;
+                align-items: flex-start;
+                justify-content: space-between;
+                flex-wrap: wrap;
+            }
+            #strip .dest {
+                font-size: 1.6rem;
+                font-weight: 700;
+                letter-spacing: -0.01em;
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+            #strip .when {
+                font-size: 0.95rem;
+                opacity: 0.92;
+                margin-top: 0.15rem;
+            }
+            #strip .stats {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 0.5rem 1.5rem;
-                align-items: center;
-                padding-bottom: 1rem;
-                border-bottom: 1px solid #e0e0e0;
-                margin-bottom: 1rem;
+                gap: 0.6rem;
+                border-top: 1px dashed rgba(255, 255, 255, 0.45);
+                padding-top: 0.9rem;
             }
             #strip .stat {
                 display: flex;
                 flex-direction: column;
+                background: rgba(255, 255, 255, 0.14);
+                border-radius: 8px;
+                padding: 0.45rem 0.75rem;
+                min-width: 8rem;
             }
             #strip .stat b {
                 font-size: 1.05rem;
-                font-weight: 600;
+                font-weight: 650;
             }
             #strip .stat span {
                 font-size: 0.7rem;
                 text-transform: uppercase;
                 letter-spacing: 0.05em;
-                color: #777;
+                opacity: 0.92;
             }
             .units {
-                margin-left: auto;
-                display: flex;
+                display: inline-flex;
+                align-items: center;
+                gap: 0.4rem;
+                font-size: 0.75rem;
+            }
+            .units .seg {
+                display: inline-flex;
+                background: rgba(255, 255, 255, 0.18);
+                border-radius: 999px;
+                padding: 3px;
             }
             .units button {
-                padding: 0.3rem 0.6rem;
-                background: #fff;
-                color: #111;
-                border: 1px solid #ccc;
+                padding: 0.3rem 0.75rem;
+                background: none;
+                color: #fff;
+                border-radius: 999px;
+                text-transform: none;
+                font-size: 0.85rem;
             }
             .units button[aria-pressed="true"] {
-                background: #000;
-                color: #fff;
-                border-color: #000;
+                background: #fff;
+                color: var(--accent-dark);
+                font-weight: 600;
             }
 
             /* Prose and footnotes */
@@ -226,23 +453,24 @@
             }
             .notes {
                 font-style: italic;
-                color: #555;
+                color: var(--muted);
                 margin-bottom: 1rem;
             }
             button.fn {
                 font-size: 0.7em;
                 vertical-align: super;
                 line-height: 1;
-                padding: 0.05rem 0.3rem;
+                padding: 0.1rem 0.35rem;
                 margin-left: 0.15rem;
-                background: #eef2ff;
-                color: #1e3a8a;
-                border-radius: 3px;
+                background: var(--accent-soft);
+                color: var(--accent-dark);
+                border-radius: 4px;
                 letter-spacing: 0;
                 text-transform: none;
             }
+            button.fn:hover,
             button.fn[aria-expanded="true"] {
-                background: #1e3a8a;
+                background: var(--accent);
                 color: #fff;
             }
             #fn-pop {
@@ -250,26 +478,35 @@
                 z-index: 10;
                 max-width: 22rem;
                 background: #fff;
-                border: 1px solid #ccc;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-                padding: 0.75rem 0.9rem;
+                border: 1px solid var(--line);
+                border-top: 3px solid var(--accent);
+                border-radius: 10px;
+                box-shadow: 0 8px 24px rgba(31, 41, 51, 0.16);
+                padding: 0.8rem 0.95rem;
                 font-size: 0.85rem;
                 line-height: 1.45;
             }
-            #fn-pop .src {
+            #fn-pop .src-name {
                 display: block;
-                margin-top: 0.4rem;
-                color: #555;
-                word-break: break-word;
+                font-weight: 650;
+                margin-bottom: 0.3rem;
+            }
+            #fn-pop .open {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.3rem;
+                margin-top: 0.5rem;
+                font-weight: 600;
             }
 
-            /* Section blocks */
+            /* Section blocks: icon heading and a thin accent stripe */
             .block {
-                padding: 1rem 0;
-                border-top: 1px solid #eee;
+                padding: 0.25rem 0 0.25rem 1rem;
+                border-left: 3px solid var(--accent);
+                margin-bottom: 1.5rem;
             }
-            .block:first-child {
-                border-top: none;
+            .block:last-child {
+                margin-bottom: 0;
             }
             .cards {
                 display: flex;
@@ -277,8 +514,10 @@
                 gap: 0.6rem;
             }
             .card {
-                border: 1px solid #e0e0e0;
-                padding: 0.6rem 0.75rem;
+                background: var(--card-2);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 0.7rem 0.85rem;
                 font-size: 0.85rem;
             }
             .tag {
@@ -286,19 +525,43 @@
                 font-size: 0.65rem;
                 text-transform: uppercase;
                 letter-spacing: 0.04em;
-                padding: 0.1rem 0.35rem;
+                padding: 0.1rem 0.4rem;
                 border: 1px solid currentColor;
-                border-radius: 3px;
+                border-radius: 999px;
             }
             .tag.forecast {
-                color: #1d4ed8;
+                color: var(--accent-dark);
             }
             .tag.typical {
-                color: #777;
+                color: var(--muted);
             }
             .tag.closed {
                 color: #b91c1c;
                 font-weight: 600;
+            }
+            /* A tag with a one-line explanation on hover, focus or tap */
+            .tip {
+                position: relative;
+                cursor: help;
+            }
+            .tip:hover::after,
+            .tip:focus::after {
+                content: attr(data-tip);
+                position: absolute;
+                left: 50%;
+                bottom: calc(100% + 6px);
+                transform: translateX(-50%);
+                width: max-content;
+                max-width: 14rem;
+                background: var(--ink);
+                color: #fff;
+                font-size: 0.75rem;
+                text-transform: none;
+                letter-spacing: 0;
+                padding: 0.35rem 0.55rem;
+                border-radius: 6px;
+                z-index: 5;
+                white-space: normal;
             }
             .hint {
                 margin-top: 0.75rem;
@@ -311,7 +574,7 @@
             }
             .chart-note {
                 font-size: 0.75rem;
-                color: #777;
+                color: var(--muted);
                 margin-top: 0.25rem;
             }
 
@@ -319,10 +582,19 @@
             .day {
                 width: 7.5rem;
                 text-align: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.15rem;
+                background: var(--card);
             }
             .day .icon {
-                font-size: 1.6rem;
-                line-height: 1.3;
+                color: var(--accent);
+                margin: 0.25rem 0;
+            }
+            .day .icon svg {
+                width: 2rem;
+                height: 2rem;
             }
             .day .temps b {
                 font-size: 1rem;
@@ -338,15 +610,15 @@
             table.convert td {
                 padding: 0.3rem 1rem 0.3rem 0;
                 text-align: right;
-                border-bottom: 1px solid #eee;
+                border-bottom: 1px solid var(--line);
             }
             table.convert :is(td, th):nth-child(3) {
                 padding-left: 1.25rem;
-                border-left: 1px solid #ddd;
+                border-left: 1px solid var(--line);
             }
             table.convert th {
-                font-weight: 400;
-                color: #777;
+                font-weight: 600;
+                color: var(--muted);
                 font-size: 0.75rem;
             }
             .money-top {
@@ -371,34 +643,42 @@
                 min-width: 12rem;
             }
             .tile .icon {
-                font-size: 1.3rem;
+                color: var(--accent);
             }
             .tile h4,
             .guide-card h4 {
                 font-size: 0.8rem;
                 text-transform: uppercase;
                 letter-spacing: 0.04em;
+                display: flex;
+                align-items: center;
+                gap: 0.4rem;
+                margin-bottom: 0.35rem;
+                color: var(--accent-dark);
             }
 
             /* Holidays */
             .cal {
                 display: grid;
                 grid-template-columns: repeat(7, minmax(2.5rem, 4.5rem));
-                gap: 3px;
+                gap: 4px;
                 font-size: 0.75rem;
             }
             .cal .dow {
-                color: #777;
+                color: var(--muted);
                 text-align: center;
             }
             .cal .cell {
-                border: 1px solid #e0e0e0;
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                background: var(--card);
                 min-height: 2.6rem;
                 padding: 0.2rem;
             }
             .cal .cell.out {
                 border-color: transparent;
-                color: #ccc;
+                background: none;
+                color: #b8b2a7;
             }
             .cal .cell.hol {
                 background: #fef3c7;
@@ -407,7 +687,7 @@
             .cal .cell.hol.grey {
                 background: #f3f3f3;
                 border-color: #ccc;
-                color: #888;
+                color: #6b6b6b;
             }
             .hol-list {
                 list-style: none;
@@ -416,15 +696,15 @@
                 line-height: 1.6;
             }
             .hol-list li.grey {
-                color: #888;
+                color: #6b6b6b;
             }
 
             /* Guide: one plain card per group, side by side on wide screens, stacked on narrow ones */
             .guide-card {
                 flex: 1 1 16rem;
+                background: var(--card);
             }
             .guide-card ul {
-                margin-top: 0.5rem;
                 padding-left: 1.1rem;
                 line-height: 1.5;
             }
@@ -434,53 +714,129 @@
 
             footer {
                 font-size: 0.75rem;
-                color: #777;
+                color: var(--muted);
                 line-height: 1.6;
             }
-            footer a {
-                color: inherit;
+            footer p + p {
+                margin-top: 0.4rem;
+            }
+
+            /* Phones: one column, stacked fields, tap targets of at least 44px */
+            @media (max-width: 640px) {
+                body {
+                    padding: 1rem;
+                }
+                header {
+                    align-items: flex-start;
+                }
+                section.box {
+                    padding: 1rem;
+                }
+                #task .row {
+                    flex-direction: column;
+                }
+                #task input,
+                #task textarea {
+                    min-height: 44px;
+                }
+                button,
+                button.chip,
+                button.link,
+                .units button {
+                    min-height: 44px;
+                }
+                button.fn {
+                    min-height: 0;
+                    padding: 0.25rem 0.45rem;
+                }
+                .day {
+                    width: calc(50% - 0.3rem);
+                }
+                .tile,
+                .guide-card,
+                .trend {
+                    flex-basis: 100%;
+                    min-width: 0;
+                }
+                #strip .dest {
+                    font-size: 1.3rem;
+                }
+                .block {
+                    padding-left: 0.75rem;
+                }
             }
         </style>
     </head>
     <body class="ctx-hidden">
         <main>
             <header>
-                <h1>Trinity the Trip Planner<span class="sub">A lead sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing.</span></h1>
-                <button id="toggle-ctx" class="quiet" type="button" aria-pressed="false" aria-controls="context-panel">Show context panel</button>
+                <div class="brand">
+                    <span class="logo" data-icon="globe" aria-hidden="true"></span>
+                    <h1>Trinity the Trip Planner<span class="sub">Weather, holidays, money and local tips for your trip, every fact with its source.</span></h1>
+                </div>
+                <button id="toggle-ctx" class="link" type="button" aria-pressed="false" aria-controls="context-panel">Agent trace</button>
             </header>
 
             <section class="box">
-                <h2>Task</h2>
-                <form id="task">
-                    <label>Destination
-                        <input id="destination" value="Kyoto, Japan" placeholder="City or region" autocomplete="off" />
-                    </label>
-                    <div class="row">
-                        <label>Start date
-                            <input id="start_date" type="date" />
-                        </label>
-                        <label>End date
-                            <input id="end_date" type="date" />
-                        </label>
-                        <label>Home currency
-                            <input id="home_currency" value="USD" placeholder="e.g. USD" maxlength="3" autocomplete="off" />
-                        </label>
+                <h2>Your trip</h2>
+                <div id="trip-line" hidden>
+                    <span id="trip-summary"></span>
+                    <button id="edit" class="quiet" type="button">Edit</button>
+                </div>
+                <div id="form-wrap">
+                    <div class="examples" aria-label="Example trips">
+                        <span>Try an example:</span>
+                        <button class="chip" type="button" data-example="kyoto">Kyoto, food and temples</button>
+                        <button class="chip" type="button" data-example="tokyo">Tokyo over New Year</button>
+                        <button class="chip" type="button" data-example="fushimi">Will Fushimi Inari be open on New Year's Day?</button>
                     </div>
-                    <label>Trip request
-                        <textarea id="request" rows="3" placeholder="What you want to do, and any places you plan to visit">First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples.</textarea>
-                    </label>
-                    <button id="run" type="submit">Run</button>
-                </form>
+                    <form id="task">
+                        <label>Destination
+                            <input id="destination" value="Kyoto, Japan" placeholder="City or region" autocomplete="off" />
+                        </label>
+                        <div class="row">
+                            <label>Start date
+                                <input id="start_date" type="date" />
+                            </label>
+                            <label>End date
+                                <input id="end_date" type="date" />
+                            </label>
+                            <label>Home currency
+                                <input id="home_currency" value="USD" placeholder="e.g. USD" maxlength="3" autocomplete="off" />
+                            </label>
+                        </div>
+                        <label>Trip request
+                            <textarea id="request" rows="3" placeholder="What you want to do, and any places you plan to visit">First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples.</textarea>
+                        </label>
+                        <button id="run" type="submit">Plan my trip</button>
+                    </form>
+                </div>
             </section>
 
-            <section class="box">
-                <h2>Activity <span id="status"></span></h2>
-                <ol id="activity"><li class="empty">Each agent's steps appear here.</li></ol>
+            <section class="box" id="progress-box" hidden>
+                <h2>Progress <span id="status"></span></h2>
+                <div id="progress" aria-live="polite"></div>
+                <button id="steps-toggle" class="link" type="button" aria-expanded="false" aria-controls="activity">Show agent steps</button>
+                <ol id="activity" hidden><li class="empty">Each agent's steps appear here.</li></ol>
             </section>
 
             <section class="box" aria-live="polite">
                 <h2>Briefing</h2>
-                <p id="placeholder" class="empty">The briefing appears here.</p>
+                <p id="placeholder" class="empty">Pick an example or fill in your trip, then press Plan my trip.</p>
+                <div id="loading" hidden>
+                    <svg class="globe" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="44" cy="44" r="22" />
+                        <ellipse cx="44" cy="44" rx="10" ry="22" />
+                        <path d="M22 44h44M25 33h38M25 55h38" />
+                        <circle cx="44" cy="44" r="36" stroke-dasharray="2 6" opacity="0.5" />
+                        <g class="orbit">
+                            <g transform="translate(44 8) rotate(45) translate(-12 -12)">
+                                <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" fill="#fff" />
+                            </g>
+                        </g>
+                    </svg>
+                    <p>Trinity the Travel Planner is planning your trip...</p>
+                </div>
                 <div id="strip" hidden></div>
                 <div id="notes" class="notes" hidden></div>
                 <div id="answer" class="prose" hidden></div>
@@ -490,11 +846,15 @@
             </section>
 
             <footer>
-                Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
-                Travel guide text from <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener">Wikivoyage</a>,
-                <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
-                Places and regions: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
-                Exchange rates from <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter</a>; holidays from <a href="https://date.nager.at/" target="_blank" rel="noopener">Nager.Date</a>.
+                <p>Trinity the Travel Planner: a lead agent sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing.</p>
+                <p>
+                    Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+                    Travel guide text from <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener">Wikivoyage</a>,
+                    <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.
+                    Places and regions: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>.
+                    Exchange rates from <a href="https://frankfurter.dev/" target="_blank" rel="noopener">Frankfurter</a>; holidays from <a href="https://date.nager.at/" target="_blank" rel="noopener">Nager.Date</a>.
+                    Icons from <a href="https://lucide.dev/" target="_blank" rel="noopener">Lucide</a> (ISC).
+                </p>
             </footer>
         </main>
 
@@ -506,16 +866,121 @@
             let source = null;
             let runId = null;
 
+            // --- Line icons: paths from Lucide (https://lucide.dev, ISC license) ---
+            const ICONS = {
+                sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+                cloudSun: '<path d="M12 2v2m-7.07 2.93 1.41 1.41M20 12h2m-2.93-7.07-1.41 1.41M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/>',
+                cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+                fog: '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M16 17H7m10 4H9"/>',
+                drizzle: '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M8 19v1m0-6v1m8 4v1m0-6v1m-4 6v1m0-6v1"/>',
+                rain: '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M16 14v6M8 14v6m4-4v6"/>',
+                snow: '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M8 15h.01M8 19h.01M12 17h.01M12 21h.01M16 15h.01M16 19h.01"/>',
+                storm: '<path d="M6 16.326A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 .5 8.973"/><path d="m13 12-3 5h4l-3 5"/>',
+                calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+                wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+                banknote: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+                card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+                coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4m8.71 3.88.7.71-2.82 2.82"/>',
+                compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
+                pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+                globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+                external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+                check: '<path d="M20 6 9 17l-5-5"/>',
+                waiting: '<circle cx="12" cy="12" r="9"/>',
+                working: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+            };
+            // An icon as inline SVG: decorative (aria-hidden) unless it gets a label
+            const icon = (name, label) =>
+                `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" ${
+                    label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'
+                }>${ICONS[name] || ""}</svg>`;
+            document.querySelectorAll("[data-icon]").forEach((e) => (e.innerHTML = icon(e.dataset.icon)));
+
             // Default dates: a 4-day trip starting a week from today
             const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
             $("start_date").value = day(7);
             $("end_date").value = day(10);
 
+            // --- Example trips: fill the form (dates relative to today) ---
+            function examples() {
+                const t = new Date();
+                const y = t.getMonth() === 11 && t.getDate() > 28 ? t.getFullYear() + 1 : t.getFullYear();
+                return {
+                    kyoto: ["Kyoto, Japan", day(12), day(19), "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples."],
+                    tokyo: ["Tokyo, Japan", `${y}-12-28`, `${y + 1}-01-03`, "First time in Tokyo over New Year. I love food and want to see temples."],
+                    fushimi: ["Kyoto, Japan", `${y}-12-29`, `${y + 1}-01-02`, "Will Fushimi Inari be open on New Year's Day?"],
+                };
+            }
+            document.querySelectorAll("[data-example]").forEach((b) =>
+                b.addEventListener("click", () => {
+                    const [dest, start, end, request] = examples()[b.dataset.example];
+                    Object.assign($("destination"), { value: dest });
+                    $("start_date").value = start;
+                    $("end_date").value = end;
+                    $("home_currency").value = "USD";
+                    $("request").value = request;
+                    $("run").focus();
+                }),
+            );
+
+            // --- After Run the form folds into one line, with Edit to reopen it ---
+            function foldForm() {
+                const short = { month: "short", day: "numeric" };
+                const s = $("start_date").value, e = $("end_date").value;
+                const dates = s && e ? `${fmtDay(s, short)} to ${fmtDay(e, short)}` : "dates to be found";
+                $("trip-summary").textContent = [$("destination").value.trim() || "Your trip", dates, $("home_currency").value.trim().toUpperCase()]
+                    .filter(Boolean)
+                    .join(" · ");
+                $("form-wrap").hidden = true;
+                $("trip-line").hidden = false;
+            }
+            $("edit").addEventListener("click", () => {
+                $("form-wrap").hidden = false;
+                $("trip-line").hidden = true;
+                $("destination").focus();
+            });
+
+            // --- Agent steps: hidden behind a toggle ---
+            $("steps-toggle").addEventListener("click", () => {
+                const open = $("activity").hidden;
+                $("activity").hidden = !open;
+                $("steps-toggle").setAttribute("aria-expanded", String(open));
+                $("steps-toggle").textContent = open ? "Hide agent steps" : "Show agent steps";
+            });
+
+            // --- Progress row: waiting / working / done per part, from activity events and findings ---
+            const STEPS = [
+                ["request", "Reading your request", "Parser"],
+                ["weather", "Weather", "Weather"],
+                ["holidays", "Holidays and places", "Places"],
+                ["money", "Money", "Money"],
+                ["guide", "Guide", "Guide"],
+                ["writer", "Writer", "Writer"],
+            ];
+            function renderProgress() {
+                const f = state.findings;
+                const topics = f ? f.request.topics : null;
+                const box = $("progress");
+                box.replaceChildren();
+                for (const [key, label, agent] of STEPS) {
+                    if (topics && !["request", "writer"].includes(key) && !topics.includes(key)) continue;
+                    const slot = { weather: "weather", holidays: "places", money: "money", guide: "guide" }[key];
+                    let status = state.steps[agent] || "waiting";
+                    if (key === "request" && f) status = "done";
+                    if (slot && f && f[slot] != null) status = "done";
+                    if (key === "writer" && state.done && state.sections) status = "done";
+                    const words = { waiting: "waiting", working: "working", done: "done" }[status];
+                    const step = el("span", "step " + status, `${icon(status === "done" ? "check" : status)} ${esc(label)}`);
+                    step.setAttribute("aria-label", `${label}: ${words}`);
+                    box.appendChild(step);
+                }
+            }
+
             // --- Context panel toggle ---
             $("toggle-ctx").addEventListener("click", () => {
                 const hidden = document.body.classList.toggle("ctx-hidden");
                 $("toggle-ctx").setAttribute("aria-pressed", String(!hidden));
-                $("toggle-ctx").textContent = hidden ? "Show context panel" : "Hide context panel";
+                $("toggle-ctx").textContent = hidden ? "Agent trace" : "Hide agent trace";
             });
 
             // --- Activity ---
@@ -531,12 +996,15 @@
                 li.append(text);
                 $("activity").appendChild(li);
                 $("activity").scrollTop = $("activity").scrollHeight;
+                if (agent && text === "started") state.steps[agent] = "working";
+                if (agent && text.startsWith("finished")) state.steps[agent] = "done";
+                renderProgress();
             }
 
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [] };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], steps: {}, running: false };
             const charts = [];
 
             const TOPIC_ORDER = ["weather", "holidays", "money", "guide"];
@@ -546,6 +1014,7 @@
                 money: "Money",
                 guide: "Getting around and local tips",
             };
+            const HEADING_ICONS = { weather: "sun", holidays: "calendar", money: "wallet", guide: "compass" };
             const SLOT = { weather: "weather", holidays: "places", money: "money", guide: "guide" };
 
             const esc = (s) =>
@@ -598,9 +1067,11 @@
                 if (open) return;
                 const fact = state.findings?.facts?.[btn.dataset.fact];
                 if (!fact) return;
-                const src = sourceHtml(fact.source);
+                const { name, url } = splitSource(fact.source);
                 const pop = $("fn-pop");
-                pop.innerHTML = `<b>${factNumber(fact.id)}.</b> ${esc(fact.text)}<span class="src">Source: ${src}</span>`;
+                pop.innerHTML =
+                    `<span class="src-name">${factNumber(fact.id)}. ${esc(name)}</span>${esc(fact.text)}` +
+                    (url ? `<br><a class="open" href="${esc(url)}" target="_blank" rel="noopener">Open source ${icon("external")}</a>` : "");
                 pop.hidden = false;
                 const r = btn.getBoundingClientRect();
                 const left = Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8);
@@ -609,14 +1080,16 @@
                 btn.setAttribute("aria-expanded", "true");
             });
             // A source names a URL inside its label ("https://... (Wikivoyage, CC BY-SA 4.0)" or
-            // "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"): link only the URL.
-            function sourceHtml(source) {
+            // "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"): split it into name and link.
+            function splitSource(source) {
                 const m = /https?:\/\/[^\s,()]+/.exec(source || "");
-                if (!m) return esc(source || "");
-                const url = m[0];
-                return esc(source.slice(0, m.index)) +
-                    `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` +
-                    esc(source.slice(m.index + url.length));
+                if (!m) return { name: source || "", url: null };
+                let name = (source.slice(0, m.index) + source.slice(m.index + m[0].length))
+                    .replace(/\(\s*,\s*/, "(")
+                    .replace(/\(\s*\)/, "")
+                    .trim();
+                if (/^\(.*\)$/.test(name)) name = name.slice(1, -1).trim();
+                return { name: name || new URL(m[0]).hostname, url: m[0] };
             }
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") closePop();
@@ -659,9 +1132,11 @@
             const toUnit = (c) => (state.unit === "F" ? (c * 9) / 5 + 32 : c);
             const deg = (c) => `${Math.round(toUnit(c))}°`;
             function unitToggle() {
-                const box = el("div", "units");
-                box.setAttribute("role", "group");
-                box.setAttribute("aria-label", "Temperature unit");
+                const box = el("div", "units", "<span>Temperature</span>");
+                const seg = el("div", "seg");
+                seg.setAttribute("role", "group");
+                seg.setAttribute("aria-label", "Temperature unit");
+                box.appendChild(seg);
                 for (const u of ["C", "F"]) {
                     const b = el("button", "", `°${u}`);
                     b.type = "button";
@@ -670,7 +1145,7 @@
                         state.unit = u;
                         render();
                     });
-                    box.appendChild(b);
+                    seg.appendChild(b);
                 }
                 return box;
             }
@@ -685,18 +1160,27 @@
                 const r = f.request;
                 const days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
                 const year = { month: "short", day: "numeric", year: "numeric" };
-                strip.appendChild(stat(`${esc(fmtDay(r.start_date, { month: "short", day: "numeric" }))} to ${esc(fmtDay(r.end_date, year))}`, `${r.destination}, ${days} day${days === 1 ? "" : "s"}`));
-                if (f.money && f.money.rate != null) strip.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${fmtDay(f.money.rate_date, year)}`));
+                const place = r.country && r.country !== r.destination ? `${r.destination}, ${r.country}` : r.destination;
+                const top = el(
+                    "div",
+                    "trip-top",
+                    `<div><div class="dest">${icon("pin")} ${esc(place)}</div>
+                     <div class="when">${esc(fmtDay(r.start_date, { month: "short", day: "numeric" }))} to ${esc(fmtDay(r.end_date, year))} · ${days} day${days === 1 ? "" : "s"}</div></div>`,
+                );
+                if (f.weather && f.weather.days.length) top.appendChild(unitToggle());
+                strip.appendChild(top);
+                const stats = el("div", "stats");
+                if (f.money && f.money.rate != null) stats.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${fmtDay(f.money.rate_date, year)}`));
                 if (f.weather && f.weather.days.length) {
                     const lo = Math.min(...f.weather.days.map((d) => d.low));
                     const hi = Math.max(...f.weather.days.map((d) => d.high));
-                    strip.appendChild(stat(`${deg(lo)} to ${deg(hi)}${state.unit}`, "Lows to highs"));
+                    stats.appendChild(stat(`${deg(lo)} to ${deg(hi)}${state.unit}`, "Lows to highs"));
                 }
                 if (r.topics.includes("holidays")) {
                     const n = f.holidays.length;
-                    strip.appendChild(stat(String(n), n === 1 ? "Public holiday" : "Public holidays"));
+                    stats.appendChild(stat(String(n), n === 1 ? "Public holiday" : "Public holidays"));
                 }
-                if (f.weather && f.weather.days.length) strip.appendChild(unitToggle());
+                if (stats.children.length) strip.appendChild(stats);
                 strip.hidden = false;
             }
 
@@ -712,35 +1196,37 @@
             // --- Weather ---
             // WMO weather codes (Open-Meteo) -> icon and words
             const WMO = [
-                [[0], "☀️", "Clear"],
-                [[1, 2], "⛅", "Partly cloudy"],
-                [[3], "☁️", "Overcast"],
-                [[45, 48], "🌫️", "Fog"],
-                [[51, 53, 55, 56, 57], "🌦️", "Drizzle"],
-                [[61, 63, 65, 66, 67], "🌧️", "Rain"],
-                [[71, 73, 75, 77], "❄️", "Snow"],
-                [[80, 81, 82], "🌦️", "Showers"],
-                [[85, 86], "🌨️", "Snow showers"],
-                [[95, 96, 99], "⛈️", "Thunderstorm"],
+                [[0], "sun", "Clear"],
+                [[1, 2], "cloudSun", "Partly cloudy"],
+                [[3], "cloud", "Overcast"],
+                [[45, 48], "fog", "Fog"],
+                [[51, 53, 55, 56, 57], "drizzle", "Drizzle"],
+                [[61, 63, 65, 66, 67], "rain", "Rain"],
+                [[71, 73, 75, 77], "snow", "Snow"],
+                [[80, 81, 82], "rain", "Showers"],
+                [[85, 86], "snow", "Snow showers"],
+                [[95, 96, 99], "storm", "Thunderstorm"],
             ];
-            const wmo = (code) => WMO.find(([codes]) => codes.includes(code)) || [null, "·", "No sky data"];
+            const wmo = (code) => WMO.find(([codes]) => codes.includes(code)) || [null, null, "No sky data"];
 
             function weatherCards(w) {
                 const box = el("div");
                 const cards = el("div", "cards");
                 for (const d of w.days) {
-                    const [, icon, words] = wmo(d.weather_code);
+                    const [, name, words] = wmo(d.weather_code);
                     const typical = d.mode === "historical";
                     cards.appendChild(
                         el(
                             "div",
                             "card day",
                             `<div>${esc(fmtDay(d.date))}</div>
-                             <div class="icon" role="img" aria-label="${esc(words)}">${icon}</div>
+                             <div class="icon">${name ? icon(name, esc(words)) : ""}</div>
                              <div class="muted">${esc(words)}</div>
                              <div class="temps"><b>${deg(d.high)}</b> / ${deg(d.low)}</div>
-                             <div>Rain: ${d.rain_chance == null ? "unknown" : d.rain_chance + "%"}</div>
-                             <span class="tag ${typical ? "typical" : "forecast"}">${typical ? "Historical" : "Forecast"}</span>`,
+                             <div>Rain chance: ${d.rain_chance == null ? "unknown" : d.rain_chance + "%"}</div>
+                             <span class="tag tip ${typical ? "typical" : "forecast"}" tabindex="0" data-tip="${
+                                 typical ? "Average of this date in past years, not a forecast." : "From the 16-day forecast."
+                             }">${typical ? "Historical" : "Forecast"}</span>`,
                         ),
                     );
                 }
@@ -751,9 +1237,9 @@
 
             // --- Money ---
             const TILES = [
-                ["cash", "💵", "Cash"],
-                ["cards", "💳", "Cards"],
-                ["tipping", "🤝", "Tipping"],
+                ["cash", "banknote", "Cash"],
+                ["cards", "card", "Cards"],
+                ["tipping", "coins", "Tipping"],
             ];
             function moneyCards(m, facts) {
                 const box = el("div");
@@ -781,14 +1267,14 @@
                 box.appendChild(top);
                 const tiles = el("div", "cards");
                 tiles.style.marginTop = "0.75rem";
-                for (const [topic, icon, label] of TILES) {
+                for (const [topic, name, label] of TILES) {
                     const found = Object.values(facts).filter((f) => f.id.startsWith("M") && f.topic === topic);
                     if (!found.length) continue; // no fact, no tile
                     tiles.appendChild(
                         el(
                             "div",
                             "card tile",
-                            `<h4><span class="icon" aria-hidden="true">${icon}</span> ${label}</h4>` +
+                            `<h4><span class="icon">${icon(name)}</span> ${label}</h4>` +
                                 found.map((f) => `<p>${esc(f.text)}${footnote(f.id)}</p>`).join(""),
                         ),
                     );
@@ -950,7 +1436,9 @@
                 closePop();
                 while (charts.length) charts.pop().destroy();
                 const f = state.findings;
-                $("placeholder").hidden = !!f || !$("fallback").hidden;
+                $("placeholder").hidden = state.running || !!f || !$("fallback").hidden;
+                $("loading").hidden = !(state.running && !f);
+                renderProgress();
                 if (!f) return;
                 if (state.unit === null) state.unit = f.request.home_currency === "USD" ? "F" : "C";
                 renderStrip(f);
@@ -970,9 +1458,9 @@
                     const block = el("section", "block");
                     block.setAttribute("aria-label", HEADINGS[topic]);
                     if (focused) {
-                        block.appendChild(el("h2", "", esc(HEADINGS[topic])));
+                        block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
                     } else {
-                        block.appendChild(el("h3", "", esc(HEADINGS[topic])));
+                        block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
                         // Guide: the cards say it all, so its prose is not shown
                         const text = topic === "guide" ? "" : sections[topic];
                         if (text) block.appendChild(el("div", "prose", prose(text)));
@@ -986,7 +1474,7 @@
             }
 
             function reset() {
-                Object.assign(state, { findings: null, sections: null, notes: [], done: false });
+                Object.assign(state, { findings: null, sections: null, notes: [], done: false, steps: {} });
                 $("strip").hidden = true;
                 $("notes").hidden = true;
                 $("answer").hidden = true;
@@ -999,6 +1487,9 @@
             function finish(message) {
                 $("status").textContent = message;
                 $("run").disabled = false;
+                state.running = false;
+                $("loading").hidden = true;
+                renderProgress();
                 source.close();
             }
 
@@ -1008,6 +1499,9 @@
                 $("more").hidden = true;
                 $("status").textContent = "running";
                 $("run").disabled = true;
+                $("progress-box").hidden = false;
+                state.running = true;
+                render();
                 source = new EventSource(url);
                 source.onmessage = (msg) => {
                     const event = JSON.parse(msg.data);
@@ -1051,6 +1545,7 @@
                 addActivity("", "Full briefing: sending the sub-agents that have not run yet.");
                 state.done = false;
                 state.sections = null;
+                delete state.steps.Writer;
                 listen("/full?" + new URLSearchParams({ run_id: runId }));
             });
 
@@ -1066,6 +1561,7 @@
                 });
 
                 $("activity").replaceChildren();
+                foldForm();
                 reset();
                 resetContext();
                 listen("/run?" + params);
