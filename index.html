@@ -374,7 +374,7 @@
                 font-size: 1.3rem;
             }
             .tile h4,
-            details summary {
+            .guide-card h4 {
                 font-size: 0.8rem;
                 text-transform: uppercase;
                 letter-spacing: 0.04em;
@@ -419,19 +419,16 @@
                 color: #888;
             }
 
-            /* Guide */
-            details.card {
-                width: 100%;
+            /* Guide: one plain card per group, side by side on wide screens, stacked on narrow ones */
+            .guide-card {
+                flex: 1 1 16rem;
             }
-            details summary {
-                cursor: pointer;
-            }
-            details ul {
+            .guide-card ul {
                 margin-top: 0.5rem;
                 padding-left: 1.1rem;
                 line-height: 1.5;
             }
-            details li + li {
+            .guide-card li + li {
                 margin-top: 0.35rem;
             }
 
@@ -841,6 +838,11 @@
             // --- Holidays: a calendar of the trip, holidays marked; closures only where Places found one ---
             function holidayCards(f) {
                 const box = el("div");
+                // No holidays: no calendar and no line of our own (the briefing text says so)
+                if (!f.holidays.length) {
+                    box.appendChild(placesNote(f));
+                    return box;
+                }
                 const r = f.request;
                 const byDate = {};
                 for (const h of f.holidays) (byDate[h.date] ||= []).push(h);
@@ -866,11 +868,6 @@
                     cal.appendChild(cell);
                 }
                 box.appendChild(cal);
-                if (!f.holidays.length) {
-                    box.appendChild(el("p", "hint", "No public holidays fall during the trip."));
-                    box.appendChild(placesNote(f));
-                    return box;
-                }
                 box.appendChild(el("p", "chart-note", "N: national holiday. R: regional holiday. Grey: not observed at your destination."));
                 const list = el("ul", "hol-list");
                 for (const h of f.holidays) {
@@ -905,24 +902,36 @@
                     const f = facts[id];
                     if (f) box.appendChild(el("p", "hint muted", esc(f.text) + footnote(id)));
                 }
-                g.groups.forEach((group, i) => {
-                    const d = el("details", "card");
-                    if (i === 0) d.open = true;
-                    d.innerHTML =
-                        `<summary>${esc(group.name)} (${group.facts.length})</summary><ul>` +
-                        group.facts
-                            .map((id) => facts[id])
-                            .filter(Boolean)
-                            .map((f) => `<li>${f.country_wide ? '<span class="tag">Country-wide advice</span> ' : ""}${esc(f.text)}${footnote(f.id)}</li>`)
-                            .join("") +
-                        "</ul>";
-                    box.appendChild(d);
-                });
                 const cards = el("div", "cards");
-                cards.append(...box.querySelectorAll("details"));
+                for (const group of g.groups) {
+                    const tips = group.facts.map((id) => facts[id]).filter(Boolean);
+                    if (!tips.length) continue;
+                    cards.appendChild(
+                        el(
+                            "div",
+                            "card guide-card",
+                            `<h4>${esc(group.name)}</h4><ul>` +
+                                tips
+                                    .map((f) => f.country_wide
+                                        ? `<li><span class="tag">Country-wide advice</span> ${esc(dropCountryWide(f.text))}${footnote(f.id)}</li>`
+                                        : `<li>${esc(f.text)}${footnote(f.id)}</li>`)
+                                    .join("") +
+                                "</ul>",
+                        ),
+                    );
+                }
                 box.appendChild(cards);
                 if (!g.groups.length && !g.notes.length) box.appendChild(el("p", "muted", "No guide tips came back."));
                 return box;
+            }
+
+            // The tag already says it: drop "This is general advice for Japan as a whole, not Kyoto specifically."
+            // (or ", which is general advice for ...") from the shown text. The data keeps it.
+            function dropCountryWide(text) {
+                return text
+                    .replace(/\s*This is general advice for [^.]+? as a whole, not [^.]+? specifically\.?/gi, "")
+                    .replace(/,?\s*which is general advice for [^.]+? as a whole, not [^.]+? specifically/gi, "")
+                    .trim();
             }
 
             function cardsFor(topic, f) {
@@ -964,9 +973,10 @@
                         block.appendChild(el("h2", "", esc(HEADINGS[topic])));
                     } else {
                         block.appendChild(el("h3", "", esc(HEADINGS[topic])));
-                        const text = sections[topic];
+                        // Guide: the cards say it all, so its prose is not shown
+                        const text = topic === "guide" ? "" : sections[topic];
                         if (text) block.appendChild(el("div", "prose", prose(text)));
-                        else if (!state.done) block.appendChild(el("p", "loading prose", "The writer fills this in when every agent is back..."));
+                        else if (!state.done && topic !== "guide") block.appendChild(el("p", "loading prose", "The writer fills this in when every agent is back..."));
                     }
                     block.appendChild(cardsFor(topic, f));
                     box.appendChild(block);
