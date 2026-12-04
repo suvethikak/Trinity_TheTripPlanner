@@ -552,9 +552,42 @@
                 margin-top: 0.25rem;
             }
 
-            /* Weather */
+            /* Each section: its own stripe, icon colour and a light card tint */
+            .block-weather {
+                --stripe: #2563eb;
+                --tint: #eef4ff;
+            }
+            .block-holidays {
+                --stripe: #b45309;
+                --tint: #fff6e6;
+            }
+            .block-money {
+                --stripe: #15803d;
+                --tint: #edf8f0;
+            }
+            .block-guide {
+                --stripe: #6d28d9;
+                --tint: #f4f0fe;
+            }
+            .block[class*="block-"] {
+                border-left-color: var(--stripe);
+            }
+            .block[class*="block-"] h3 .i {
+                color: var(--stripe);
+            }
+            .block[class*="block-"] .card {
+                background: var(--tint);
+            }
+
+            /* Weather: one row of days, scrolling sideways when there are many */
+            .weather-days {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                padding-bottom: 0.4rem;
+            }
             .day {
-                width: 7.5rem;
+                flex: none;
+                width: 8.25rem;
                 text-align: center;
                 display: flex;
                 flex-direction: column;
@@ -741,9 +774,6 @@
                 button.fn {
                     min-height: 0;
                     padding: 0.25rem 0.45rem;
-                }
-                .day {
-                    width: calc(50% - 0.3rem);
                 }
                 .tile,
                 .guide-card,
@@ -1196,13 +1226,19 @@
             ];
             const wmo = (code) => WMO.find(([codes]) => codes.includes(code)) || [null, null, "No sky data"];
 
+            // A day's light tint from its high: cool blue at -5°C or below to warm orange at 35°C or above
+            function dayTint(highC) {
+                const t = Math.min(1, Math.max(0, (highC + 5) / 40));
+                return `hsl(${Math.round(215 - t * 190)}, 85%, 94%)`;
+            }
+
             function weatherCards(w) {
                 const box = el("div");
-                const cards = el("div", "cards");
+                const cards = el("div", "cards weather-days");
                 for (const d of w.days) {
                     const [, name, words] = wmo(d.weather_code);
                     const typical = d.mode === "historical";
-                    cards.appendChild(
+                    const card = cards.appendChild(
                         el(
                             "div",
                             "card day",
@@ -1216,6 +1252,7 @@
                              }">${typical ? "Historical" : "Forecast"}</span>`,
                         ),
                     );
+                    card.style.background = dayTint(d.high);
                 }
                 box.appendChild(cards);
                 if (w.packing) box.appendChild(el("p", "hint", `<b>Packing:</b> ${esc(w.packing)}`));
@@ -1441,7 +1478,7 @@
                 const box = $("sections");
                 box.replaceChildren();
                 for (const topic of TOPIC_ORDER.filter((t) => f.request.topics.includes(t))) {
-                    const block = el("section", "block");
+                    const block = el("section", `block block-${topic}`);
                     block.setAttribute("aria-label", HEADINGS[topic]);
                     if (focused) {
                         block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
