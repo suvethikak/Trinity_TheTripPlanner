@@ -732,6 +732,48 @@
                 color: var(--muted);
                 margin-bottom: 0.75rem;
             }
+            #ask-form label {
+                display: block;
+                font-weight: 600;
+                margin-bottom: 0.4rem;
+            }
+            .ask-row {
+                display: flex;
+                gap: 0.6rem;
+                margin-bottom: 1rem;
+            }
+            #question {
+                flex: 1;
+                padding: 0.6rem 0.8rem;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                font: inherit;
+                background: #fff;
+                color: var(--ink);
+            }
+            #question:focus {
+                outline: 2px solid var(--accent);
+                outline-offset: 1px;
+            }
+            /* Follow-up questions and their answers, newest at the bottom */
+            .qa-card {
+                margin-top: 1rem;
+                padding: 0.9rem 1rem;
+                border: 1px solid var(--line);
+                border-left: 3px solid var(--accent);
+                border-radius: 10px;
+                background: var(--card-2);
+            }
+            .qa-card .q {
+                font-weight: 650;
+                margin-bottom: 0.4rem;
+            }
+            .qa-card .prose {
+                margin-bottom: 0;
+            }
+            .qa-card .error {
+                color: #b91c1c;
+            }
             .next-buttons {
                 display: flex;
                 flex-wrap: wrap;
@@ -864,8 +906,16 @@
                 <div id="sections"></div>
                 <div id="fallback" class="prose" hidden></div>
                 <button id="more" type="button" hidden>Full briefing</button>
+                <div id="qa"></div>
                 <div id="next" hidden>
-                    <p>Want to know more? Change this trip to ask another question about it, or plan a different one.</p>
+                    <form id="ask-form">
+                        <label for="question">Ask a follow-up about this trip</label>
+                        <div class="ask-row">
+                            <input id="question" placeholder="e.g. Do I need cash? Will it rain on the 20th?" autocomplete="off" />
+                            <button id="ask" type="submit">Ask</button>
+                        </div>
+                    </form>
+                    <p>Or change this trip, or plan a different one.</p>
                     <div class="next-buttons">
                         <button id="change-trip" class="quiet" type="button">Change this trip</button>
                         <button id="new-trip" type="button">Plan another trip</button>
@@ -1021,7 +1071,7 @@
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null };
             const charts = [];
 
             const TOPIC_ORDER = ["weather", "holidays", "money", "guide"];
@@ -1493,11 +1543,19 @@
                     box.appendChild(block);
                 }
                 if (!focused && sections.other) box.appendChild(el("section", "block prose", prose(sections.other)));
+                // Follow-up answers, in order, with the same page-wide footnotes
+                $("qa").replaceChildren(
+                    ...state.qa.map((x) =>
+                        el("div", "qa-card", `<p class="q">${esc(x.question)}</p>` +
+                            (x.error ? `<p class="error">${esc(x.error)}</p>` : `<div class="prose">${prose(x.text)}</div>`)),
+                    ),
+                );
+                if (state.asking) $("qa").appendChild(el("div", "qa-card", `<p class="q">${esc(state.asking)}</p><p class="loading">Looking into it...</p>`));
                 numberFootnotes();
             }
 
             function reset() {
-                Object.assign(state, { findings: null, sections: null, notes: [], done: false });
+                Object.assign(state, { findings: null, sections: null, notes: [], done: false, qa: [], asking: null });
                 $("next").hidden = true;
                 $("strip").hidden = true;
                 $("notes").hidden = true;
@@ -1514,14 +1572,18 @@
                 state.running = false;
                 $("loading").hidden = true;
                 $("next").hidden = !state.findings;
+                $("question").disabled = $("ask").disabled = false;
+                state.asking = null;
                 source.close();
             }
 
             // Stream one run's events. Cards fill in as each sub-agent finishes; the prose when the Writer is
             // done. A short answer to a focused question gets a "Full briefing" button.
-            function listen(url) {
+            function listen(url, question = null) {
+                state.asking = question;
                 $("more").hidden = true;
-                $("next").hidden = true;
+                $("next").hidden = !question;
+                $("question").disabled = $("ask").disabled = true;
                 $("status").textContent = "running";
                 $("run").disabled = true;
                 $("progress-box").hidden = false;
@@ -1536,6 +1598,14 @@
                     else if (event.type === "findings") {
                         state.findings = event.findings;
                         render();
+                    } else if (event.type === "done" && event.question) {
+                        // A follow-up: its answer joins the list; the briefing above stays as it was
+                        state.findings = event.findings;
+                        state.qa.push({ question: event.question, text: [event.sections?.intro, event.sections?.other].filter(Boolean).join("\n\n") });
+                        state.asking = null;
+                        render();
+                        $("more").hidden = state.findings.request.scope !== "focused";
+                        finish("done");
                     } else if (event.type === "done") {
                         state.done = true;
                         if (event.findings) {
@@ -1552,6 +1622,13 @@
                         finish("done");
                     } else if (event.type === "error") {
                         addActivity("", event.message, "error");
+                        if (state.asking) {
+                            state.qa.push({ question: state.asking, error: event.message });
+                            state.asking = null;
+                            finish("failed");
+                            render();
+                            return;
+                        }
                         state.done = true;
                         render();
                         finish("failed");
@@ -1559,9 +1636,23 @@
                 };
                 source.onerror = () => {
                     addActivity("", "Lost the connection to the server.", "error");
+                    if (state.asking) state.qa.push({ question: state.asking, error: "Lost the connection to the server." });
                     finish("failed");
+                    render();
                 };
             }
+
+            // Follow-up questions about this trip: only the sub-agents the question needs and that have not run
+            // yet go out, then the Writer answers from the asked topics' facts
+            $("ask-form").addEventListener("submit", (e) => {
+                e.preventDefault();
+                const question = $("question").value.trim();
+                if (!question || !runId) return;
+                if (source) source.close();
+                addActivity("", `Follow-up: ${question}`);
+                $("question").value = "";
+                listen("/ask?" + new URLSearchParams({ run_id: runId, question }), question);
+            });
 
             // Grow the short answer: only the sub-agents that have not run yet go out, then the Writer
             // writes the full briefing from every finding.

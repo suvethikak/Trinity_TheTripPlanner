@@ -1,7 +1,7 @@
 import asyncio
 import json
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -265,6 +265,30 @@ async def full_briefing(trip: TripRun, hooks: PanelHooks) -> dict:
     return await write(trip)
 
 
+async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> dict:
+    """Answer a follow-up question about a briefed trip. The Parser reads the question (one model call)
+    for its topics; the trip's destination, dates and currency stay. Only the sub-agents those topics
+    need that have not run yet go out, in parallel from code; then the Writer gives a short answer from
+    the asked topics' facts. A question that needs nothing new costs the Parser and the Writer."""
+    trip.hooks = hooks
+    r = trip.request
+    form = {"destination": r.destination, "start_date": r.start_date, "end_date": r.end_date,
+            "home_currency": r.home_currency, "request": question}
+    parsed = await parse_trip(form, hooks)
+    topics = parsed.request.topics if parsed.request else list(TOPICS)  # unreadable: answer from everything
+    # The trip now covers these topics too, so send() lets their sub-agents go and the page shows their cards
+    trip.request = r.model_copy(update={"topics": [t for t in TOPICS if t in r.topics or t in topics]})
+    asked = trip.request.model_copy(update={"scope": "focused", "topics": topics, "request_text": question})
+    missing = [slot for slot in wanted(asked) if slot not in trip.called]
+    print("follow-up:", json.dumps({"topics": topics, "reused": sorted(trip.called), "ran": missing}), flush=True)
+    show_findings(trip)
+    await send_all(trip, missing)
+    briefing = await write_briefing(asked, groups_of(replace(trip, request=asked)), hooks)
+    print("writer:", log_line(briefing), flush=True)
+    return {"question": question, "markdown": briefing.markdown, "cited": briefing.cited,
+            "sections": split_sections(briefing.cited), "findings": findings_payload(trip)}
+
+
 # --- What the page draws: findings as data, and the Writer's text split by section ---
 
 # A Writer heading -> the topic whose cards go under it (writer.PARTS has the headings).
@@ -335,7 +359,7 @@ HERE = Path(__file__).parent
 
 # run_id -> every agent's context, in order. In-memory, single process. The context panel reads it.
 sessions: dict[str, AgentContexts] = {}
-# run_id -> the run behind a short answer, so "Full briefing" can reuse its findings. Same process.
+# run_id -> each finished run, so "Full briefing" and follow-up questions can reuse its findings. Same process.
 trips: dict[str, TripRun] = {}
 MAX_TRIPS = 100  # keep only the newest runs' findings in memory
 
@@ -377,7 +401,7 @@ async def run(destination: str = "", start_date: str = "", end_date: str = "", h
             }
             answer, trip = await trip_briefing(form, hooks)
             scope = trip.request.scope if trip else None
-            if scope == "focused":
+            if trip is not None:
                 trips[run_id] = trip
                 while len(trips) > MAX_TRIPS:
                     trips.pop(next(iter(trips)))
@@ -409,14 +433,36 @@ def stream(run_id: str, queue: asyncio.Queue, task: asyncio.Task) -> StreamingRe
 async def full(run_id: str):
     """Grow a run's short answer into a full briefing, reusing its findings. Streams like /run."""
     queue: asyncio.Queue = asyncio.Queue()
-    trip = trips.pop(run_id, None)  # once: a second click has nothing left to add
+    trip = trips.get(run_id)
 
     async def work():
         try:
             if trip is None:
                 raise LookupError("This answer is no longer in memory (the server restarted?). Run it again.")
+            if trip.request.scope == "full":  # once: a second click has nothing left to add
+                raise LookupError("This trip already has a full briefing.")
             hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
             queue.put_nowait({"type": "done", **await full_briefing(trip, hooks), "scope": "full"})
+        except Exception as e:
+            queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
+
+    return stream(run_id, queue, asyncio.create_task(work()))
+
+
+@app.get("/ask")
+async def ask(run_id: str, question: str = ""):
+    """Answer a follow-up question about a finished run, reusing its findings. Streams like /run."""
+    queue: asyncio.Queue = asyncio.Queue()
+    trip = trips.get(run_id)
+
+    async def work():
+        try:
+            if trip is None:
+                raise LookupError("This trip is no longer in memory (the server restarted?). Plan it again.")
+            if not question.strip():
+                raise ValueError("Type a question first.")
+            hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
+            queue.put_nowait({"type": "done", **await follow_up(trip, question.strip(), hooks), "scope": "focused"})
         except Exception as e:
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
 

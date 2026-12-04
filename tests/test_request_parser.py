@@ -261,3 +261,43 @@ def test_full_briefing_reuses_findings_and_runs_only_the_rest(monkeypatch):
     assert ran == ["places", "weather", "money", "guide"]  # Places ran once, in the short answer
     assert trip.request.scope == "full" and trip.called == {"weather", "money", "guide", "places"}
     assert written[-1] == ("full", ["guide", "holidays", "money", "places", "weather"])
+
+
+# --- Follow-up questions about a briefed trip ---
+
+def ask_about(monkeypatch, topics):
+    """The Parser stub now reads a follow-up question as focused on these topics."""
+    asked = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
+                        request_text="q", scope="focused", topics=topics)
+
+    async def parse_trip(form, hooks):
+        assert form["destination"] == "Kyoto" and form["request"] == "Do I need cash?"  # the trip stays
+        return Parsed(request=asked, problems=[], notes=[])
+
+    monkeypatch.setattr(app, "parse_trip", parse_trip)
+
+
+def test_follow_up_runs_only_missing_subagents_and_writes_its_topics(monkeypatch):
+    written = []
+    ran = stub_pipeline(monkeypatch, ["weather"], topics=["weather"], written=written)
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, ["money"])
+    out = asyncio.run(app.follow_up(trip, "Do I need cash?", None))
+    assert ran == ["weather", "money"]  # Weather is reused, only Money goes out
+    assert written[-1] == ("focused", ["money"])  # the Writer sees only the question's topics
+    assert trip.request.topics == ["weather", "money"] and trip.request.scope == "focused"
+    assert out["question"] == "Do I need cash?" and out["findings"]["money"] is not None
+
+
+def test_follow_up_on_known_topics_runs_no_subagents(monkeypatch):
+    ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, ["money"])
+    asyncio.run(app.follow_up(trip, "Do I need cash?", None))
+    assert sorted(ran) == ["guide", "money", "places", "weather"]  # nothing ran twice
+
+
+def test_ask_about_an_unknown_run_is_an_error_event():
+    from fastapi.testclient import TestClient
+    body = TestClient(app.app).get("/ask", params={"run_id": "nope", "question": "Do I need cash?"}).text
+    assert '"type": "error"' in body and "no longer in memory" in body
