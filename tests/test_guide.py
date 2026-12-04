@@ -255,3 +255,16 @@ def test_section_and_tag_match_by_url_when_the_model_trims_the_source():
     trimmed = SAFE.split(" ")[0]  # the model dropped " (Wikivoyage, CC BY-SA 4.0)"
     out = guide.finish_guide(_facts("Pickpockets are rare.", source=trimmed), KYOTO_DATA)
     assert out.facts[0].topic == "Stay safe" and out.facts[0].country_wide and out.facts[0].text.endswith(TAG)
+
+
+def test_skim_cuts_at_a_sentence_end_not_mid_word():
+    body = "Buses are cheap. " * 40 + "Taxis are everywhere but some drivers are slow."
+    text = guide.skim(f"Intro.\n=== By bus ===\n{body}\n" + "".join(f"=== By mode{i} ===\n{body}\n" for i in range(5)))
+    for part in text.split("\n\n")[1:]:
+        assert part.endswith("."), part[-40:]  # every subsection ends on a full sentence
+    assert len(text) <= guide.MAX_SECTION_CHARS
+
+
+def test_clip_without_a_sentence_end_cuts_at_a_word():
+    assert guide.clip("word " * 100, 23) == "word word word word…"
+    assert guide.clip("Short.", 100) == "Short."

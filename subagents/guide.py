@@ -29,15 +29,33 @@ MAX_SECTION_CHARS = 3000
 _SUBHEADING = re.compile(r"^={3,6}\s*(.+?)\s*={3,6}\s*$", re.MULTILINE)
 
 
+_SENTENCE_END = re.compile(r"""[.!?]["')\]]*(?=\s|$)""")
+
+
+def clip(text: str, limit: int) -> str:
+    """text cut to at most limit characters at the last full sentence, so the model never copies a tip
+    that stops mid-word. With no sentence end in the first third, cut at the last word and add "…"."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    ends = [m.end() for m in _SENTENCE_END.finditer(cut)]
+    if ends and ends[-1] >= limit // 3:
+        return cut[: ends[-1]]
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else cut[: limit - 1]).rstrip(" ,;:") + "…"
+
+
 def skim(section: str) -> str:
     """The section's intro and the start of each subsection, at most MAX_SECTION_CHARS."""
     parts = _SUBHEADING.split(section)
     subs = [(name, body.strip()) for name, body in zip(parts[1::2], parts[2::2]) if body.strip()]
-    out = [parts[0].strip()[: MAX_INTRO_CHARS if subs else MAX_SECTION_CHARS]]
-    each = max(MIN_SUBSECTION_CHARS, (MAX_SECTION_CHARS - len(out[0])) // max(len(subs), 1))
+    out = [clip(parts[0].strip(), MAX_INTRO_CHARS if subs else MAX_SECTION_CHARS)]
+    # each subsection's share, after the intro and the "Name: " labels and blank lines between parts
+    overhead = len(out[0]) + sum(len(name) + 4 for name, _ in subs)
+    each = max(MIN_SUBSECTION_CHARS, (MAX_SECTION_CHARS - overhead) // max(len(subs), 1))
     for name, body in subs:
-        out.append(f"{name}: {body[:each]}")
-    return "\n\n".join(p for p in out if p)[:MAX_SECTION_CHARS]
+        out.append(f"{name}: {clip(body, each)}")
+    return clip("\n\n".join(p for p in out if p), MAX_SECTION_CHARS)
 
 
 def _names(items: list[str], word: str) -> str:
