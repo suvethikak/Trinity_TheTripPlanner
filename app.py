@@ -15,11 +15,11 @@ from holidays import load_holidays
 from llm import MODEL, SETTINGS
 from request_parser import needs_more, parse_trip
 from schemas import TOPICS, Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
-from subagents.guide import finish_guide, guide_agent
-from subagents.money import finish_money, money_agent
+from subagents.guide import finish_guide, guide_agent, guide_groups
+from subagents.money import finish_money, local_amounts, money_agent
 from subagents.places import places_agent
-from subagents.weather import finish_weather, weather_agent, weather_mode
-from writer import groups_of, log_line, write_briefing
+from subagents.weather import finish_weather, packing_hint, weather_agent, weather_mode
+from writer import fact_book, groups_of, log_line, write_briefing
 
 # Traces upload to OpenAI by default, which needs an OpenAI key. We're on Gemini.
 set_tracing_disabled(True)
@@ -79,6 +79,7 @@ async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: 
     if slot in FINISH:  # code fills the raw fields from the tool's data
         findings = FINISH[slot](findings, run.tool_data.get(slot))
     setattr(run, slot, findings)
+    show_findings(run)  # the page fills in this sub-agent's cards now, during the fan-out
     return findings.model_dump_json()
 
 
@@ -207,24 +208,34 @@ async def send_all(trip: TripRun, slots: list[str]) -> None:
     await asyncio.gather(*(send(wrapper, SLOTS[slot], slot, focus_for(slot, trip)) for slot in slots))
 
 
-async def write(trip: TripRun) -> str:
-    """The Writer sees only the request and the facts, cites them by ID; code checks with one retry."""
+async def write(trip: TripRun) -> dict:
+    """The Writer sees only the request and the facts, cites them by ID; code checks with one retry.
+    Returns the done event's fields: the rendered markdown, the checked text with its {W1}-style IDs
+    split into the page's sections, and every finding."""
     briefing = await write_briefing(trip.request, groups_of(trip), trip.hooks)
     print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
     notes = "".join(f"_{n}_\n\n" for n in trip.notes)
-    return notes + briefing.markdown
+    return {"markdown": notes + briefing.markdown, "cited": briefing.cited, "notes": trip.notes,
+            "sections": split_sections(briefing.cited), "findings": findings_payload(trip)}
 
 
-async def trip_briefing(form: dict, hooks: PanelHooks) -> tuple[str, TripRun | None]:
-    """The answer's markdown, and the run (kept so a short answer can grow into a full briefing)."""
+def show_findings(trip: TripRun) -> None:
+    """Send the page everything found so far, so its cards fill in as each part arrives."""
+    if trip.hooks is not None:
+        trip.hooks.emit({"type": "findings", "findings": findings_payload(trip)})
+
+
+async def trip_briefing(form: dict, hooks: PanelHooks) -> tuple[dict, TripRun | None]:
+    """The done event's fields (see write), and the run (kept so a short answer can grow into a full briefing)."""
     # 1. Parse: the Parser reads the request (structured output), code fills gaps or asks for more
     parsed = await parse_trip(form, hooks)
     if parsed.request is None:
-        return needs_more(parsed.problems), None
+        return {"markdown": needs_more(parsed.problems)}, None
     trip = TripRun(hooks=hooks, request=parsed.request, notes=parsed.notes)
 
     # 2. Holidays: fetched in code, before the fan-out
     trip.holidays, trip.holiday_facts = await load_holidays(trip.request)
+    show_findings(trip)  # the page draws its sections (loading) and the holiday calendar now
 
     # 3. Fan out: the Lead sends the sub-agents the request needs (all four for a full briefing) in one turn
     holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])
@@ -241,7 +252,7 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> tuple[str, TripRun | N
     return await write(trip), trip
 
 
-async def full_briefing(trip: TripRun, hooks: PanelHooks) -> str:
+async def full_briefing(trip: TripRun, hooks: PanelHooks) -> dict:
     """Grow a short answer into a full briefing: run only the sub-agents that have not run yet (in
     parallel, from code: the choice is fixed, so the Lead is not asked), keep the findings already in
     hand, and write the full briefing."""
@@ -249,8 +260,73 @@ async def full_briefing(trip: TripRun, hooks: PanelHooks) -> str:
     trip.request = trip.request.model_copy(update={"scope": "full", "topics": list(TOPICS)})
     missing = [slot for slot in wanted(trip.request) if slot not in trip.called]
     print("full briefing:", json.dumps({"reused": sorted(trip.called), "ran": missing}), flush=True)
+    show_findings(trip)  # every section now, the missing ones loading
     await send_all(trip, missing)
     return await write(trip)
+
+
+# --- What the page draws: findings as data, and the Writer's text split by section ---
+
+# A Writer heading -> the topic whose cards go under it (writer.PARTS has the headings).
+HEADING_TOPICS = (("weather", "weather"), ("holiday", "holidays"), ("place", "holidays"), ("money", "money"),
+                  ("getting around", "guide"), ("tips", "guide"), ("guide", "guide"))
+
+
+def heading_topic(heading: str) -> str | None:
+    words = heading.lower()
+    return next((topic for key, topic in HEADING_TOPICS if key in words), None)
+
+
+def split_sections(cited: str) -> dict[str, str]:
+    """The Writer's checked text by topic, split on its ## headings. Text before the first heading (all
+    of a short answer, which has none) is "intro"; a section under a heading no topic matches keeps
+    its heading and goes to "other"."""
+    out: dict[str, list[str]] = {}
+    key = "intro"
+    for line in cited.split("\n"):
+        if line.startswith("## "):
+            topic = heading_topic(line[3:])
+            key = topic or "other"
+            if topic is None:
+                out.setdefault(key, []).append(line)
+            continue
+        out.setdefault(key, []).append(line)
+    return {k: "\n".join(v).strip() for k, v in out.items() if "\n".join(v).strip()}
+
+
+def holiday_badge(holiday: Holiday, closures: list) -> tuple[str | None, list[str]]:
+    """The calendar's note for a holiday, and the places Places found closed that day.
+    "closures" only when Places reports a closed place; "maybe" (some places may close) for a
+    holiday observed at the destination; None for a regional one that is not, or may not be."""
+    closed = [c.place for c in closures if c.holiday_date == holiday.date and c.status == "closed"]
+    if closed:
+        return "closures", closed
+    if holiday.scope == "national" or holiday.reaches_destination:
+        return "maybe", []
+    return None, []
+
+
+def findings_payload(trip: TripRun) -> dict:
+    """Everything found so far, as plain data for the page's cards and charts (nothing parsed from
+    prose). A sub-agent that has not run yet is null; facts are keyed by ID, in briefing order."""
+    closures = trip.places.closures if trip.places else []
+    holidays = []
+    for h in trip.holidays:
+        badge, closed = holiday_badge(h, closures)
+        holidays.append({**h.model_dump(mode="json"), "badge": badge, "closed_places": closed})
+    w, m, g, p = trip.weather, trip.money, trip.guide, trip.places
+    return {
+        "request": trip.request.model_dump(mode="json"),
+        "called": sorted(trip.called),
+        "holidays": holidays,
+        "weather": w and {"days": [d.model_dump(mode="json") for d in w.days], "packing": packing_hint(w.days)},
+        "money": m and {**m.model_dump(mode="json", include={"rate", "rate_date", "base", "quote", "trend"}),
+                        "local_amounts": local_amounts(m.rate)},
+        "guide": g and {"groups": guide_groups(g.facts), "notes": [f.id for f in g.facts if f.topic == "note"]},
+        "places": p and {"places": [x.model_dump(mode="json") for x in p.places],
+                         "closures": [c.model_dump(mode="json") for c in p.closures]},
+        "facts": {f.id: f.model_dump(mode="json") for f in fact_book(groups_of(trip)).values()},
+    }
 
 
 # --- FastAPI App ---
@@ -299,13 +375,13 @@ async def run(destination: str = "", start_date: str = "", end_date: str = "", h
                 "home_currency": home_currency,
                 "request": request,
             }
-            report, trip = await trip_briefing(form, hooks)
+            answer, trip = await trip_briefing(form, hooks)
             scope = trip.request.scope if trip else None
             if scope == "focused":
                 trips[run_id] = trip
                 while len(trips) > MAX_TRIPS:
                     trips.pop(next(iter(trips)))
-            queue.put_nowait({"type": "done", "markdown": report, "scope": scope})
+            queue.put_nowait({"type": "done", **answer, "scope": scope})
         except Exception as e:
             # Auth, quota, a model that won't stop: show it on the page, not as a dropped stream.
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
@@ -340,7 +416,7 @@ async def full(run_id: str):
             if trip is None:
                 raise LookupError("This answer is no longer in memory (the server restarted?). Run it again.")
             hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
-            queue.put_nowait({"type": "done", "markdown": await full_briefing(trip, hooks), "scope": "full"})
+            queue.put_nowait({"type": "done", **await full_briefing(trip, hooks), "scope": "full"})
         except Exception as e:
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
 

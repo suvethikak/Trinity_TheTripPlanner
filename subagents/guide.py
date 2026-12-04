@@ -208,3 +208,24 @@ State only facts in the tool's data; never add any from general knowledge.""",
     tools=[get_guide_sections],
     output_type=GuideFindings,
 )
+
+
+# --- The page's tip cards: Wikivoyage sections in three groups, and everything else in Other ---
+
+GUIDE_GROUPS = {"Get around": "Getting around", "Eat": "Eat", "Drink": "Eat",
+                "Respect": "Respect", "Stay safe": "Respect", "Stay healthy": "Respect"}
+GROUP_ORDER = ("Getting around", "Eat", "Respect", "Other")
+
+
+def guide_group(section: str | None) -> str:
+    """The tip-card group for a Wikivoyage section (a fact's topic); Other for any other section."""
+    return GUIDE_GROUPS.get(section or "", "Other")
+
+
+def guide_groups(facts: list[Fact]) -> list[dict]:
+    """The Guide's tips (not its notes about missing articles) by group, in card order, empty groups left out."""
+    groups: dict[str, list[str]] = {name: [] for name in GROUP_ORDER}
+    for f in facts:
+        if f.topic != "note":
+            groups[guide_group(f.topic)].append(f.id)
+    return [{"name": name, "facts": ids} for name, ids in groups.items() if ids]

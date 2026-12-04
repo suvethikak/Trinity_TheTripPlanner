@@ -102,7 +102,8 @@ class Fact(BaseModel):
     source: str = Field(description="URL or name of the data source")
     # For the page's tiles and cards. Money facts: rate, cash, cards, tipping, or other (the model
     # picks). Guide facts: the Wikivoyage section, and whether it is country-wide (filled in code).
-    topic: str | None = Field(default=None, description="Money facts only: rate, cash, cards, tipping, or other")
+    topic: str | None = Field(default=None, description="Money facts: rate, cash, cards, tipping, or other. "
+                              "Guide facts: leave empty (code fills the Wikivoyage section, or 'note')")
     country_wide: bool | None = Field(default=None, description="Leave empty: filled in code")
 
 

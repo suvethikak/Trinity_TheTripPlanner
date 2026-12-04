@@ -4,6 +4,7 @@ as missing, never filled in. The model writes the facts (each with a topic for t
 code fills the rate, currencies, and 90-day series (finish_money)."""
 
 import json
+import math
 from datetime import date, timedelta
 
 from agents import Agent, RunContextWrapper, function_tool
@@ -167,3 +168,12 @@ that note in a fact. State only facts in the tool's data; never add any from gen
     tools=[get_money_info],
     output_type=MoneyAnswer,
 )
+
+
+def local_amounts(rate: float | None) -> list[float]:
+    """Round amounts of the local currency for the page's reverse converter, sized to the rate: about
+    what 10, 50, and 100 of the home currency buy (1,000 / 5,000 / 10,000 for JPY from USD). At least 1."""
+    if not rate or rate <= 0:
+        return []
+    step = max(1, 10 ** round(math.log10(rate * 10)))
+    return [step, 5 * step, 10 * step]

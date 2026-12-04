@@ -234,3 +234,36 @@ general knowledge, and do no arithmetic of your own.""",
     tools=[get_weather],
     output_type=WeatherAnswer,
 )
+
+
+# --- The page's packing hint: a rule on the days' numbers, never a model ---
+
+WET_CHANCE = 40  # percent: a day this likely to rain calls for an umbrella
+WET_DAY_MM = 2.0  # or this much rain on average, when the chance is unknown
+
+
+def packing_hint(days: list[WeatherDay]) -> str | None:
+    """One plain sentence of what to pack, from the trip's coldest low, warmest high, and rain
+    (thresholds in Celsius). None with no days."""
+    if not days:
+        return None
+    low, high = min(d.low for d in days), max(d.high for d in days)
+    items = []
+    if low <= 0:
+        items.append("a warm coat, hat, and gloves")
+    elif low < 10:
+        items.append("a warm jacket")
+    elif low < 16:
+        items.append("a light jacket or sweater for the evenings")
+    if high >= 28:
+        items.append("light, breathable clothes and sun protection")
+    if high - low >= 12:
+        items.append("layers for big swings between day and night")
+    if any((d.rain_chance or 0) >= WET_CHANCE or (d.rain_chance is None and d.precipitation >= WET_DAY_MM)
+           for d in days):
+        items.append("an umbrella or rain jacket")
+    if not items:
+        return "Pack light layers: it should be mild."
+    if len(items) > 1:
+        items[-1] = "and " + items[-1]
+    return "Pack " + (", " if len(items) > 2 else " ").join(items) + "."

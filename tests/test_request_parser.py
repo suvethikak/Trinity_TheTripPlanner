@@ -8,7 +8,7 @@ import app
 import request_parser
 from http_cache import Unavailable
 from request_parser import Parsed, finalize, needs_more
-from schemas import ParsedRequest, TripRequest
+from schemas import GuideFindings, MoneyFindings, ParsedRequest, PlacesFindings, TripRequest, WeatherFindings
 
 TODAY = date(2026, 12, 3)
 KYOTO = dict(destination="Kyoto", country="Japan", country_code="JP", local_currency="JPY")
@@ -114,6 +114,11 @@ def test_fanout_turns_reads_each_lead_turn():
     assert app.fanout_turns(raws) == [["weather", "money", "guide", "places"], []]
 
 
+# What each stub sub-agent returns: real, empty findings.
+EMPTY = {"weather": WeatherFindings(days=[], facts=[]), "money": MoneyFindings(rate=None, rate_date=None, facts=[]),
+         "guide": GuideFindings(facts=[]), "places": PlacesFindings(places=[], closures=[], facts=[])}
+
+
 def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=None):
     """Parser, Lead, sub-agents, holidays, and Writer replaced by stubs. Returns the sub-agents that ran.
     topics makes the request focused on them. The Lead stub calls its tools through send(), so the
@@ -132,7 +137,7 @@ def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=Non
             await asyncio.gather(*(app.send(wrapper, app.SLOTS[s], s, "focus") for s in lead_calls))
             return SimpleNamespace(raw_responses=[response(*lead_calls)])
         ran.append(agent.name.lower())
-        return SimpleNamespace(final_output=SimpleNamespace(model_dump_json=lambda: "{}", facts=[]))
+        return SimpleNamespace(final_output=EMPTY[agent.name.lower()])
 
     async def load_holidays(req):
         return [], []
@@ -140,7 +145,8 @@ def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=Non
     async def write_briefing(req, groups, hooks):
         if written is not None:
             written.append((req.scope, sorted(groups)))
-        return SimpleNamespace(markdown="BRIEFING", first_problems=[], final_problems=[], added=[], dropped=[])
+        return SimpleNamespace(markdown="BRIEFING", cited="BRIEFING", first_problems=[], final_problems=[], added=[],
+                               dropped=[])
 
     monkeypatch.setattr(app, "parse_trip", parse_trip)
     monkeypatch.setattr(app.Runner, "run", run)
@@ -153,7 +159,7 @@ def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=Non
 def test_one_turn_fanout_runs_nothing_extra(monkeypatch, capsys):
     ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
     out, trip = asyncio.run(app.trip_briefing({}, None))
-    assert sorted(ran) == ["guide", "money", "places", "weather"] and out == "_note_\n\nBRIEFING"
+    assert sorted(ran) == ["guide", "money", "places", "weather"] and out["markdown"] == "_note_\n\nBRIEFING"
     assert trip.request.scope == "full"
     assert '"one_turn": true' in capsys.readouterr().out
 
@@ -168,7 +174,7 @@ def test_skipped_subagents_run_in_code(monkeypatch, capsys):
 def test_incomplete_request_never_reaches_the_lead(monkeypatch):
     ran = stub_pipeline(monkeypatch, ["weather"], problems=["When is the trip? Give a start and an end date."])
     out, trip = asyncio.run(app.trip_briefing({}, None))
-    assert ran == [] and out.startswith("## I need a bit more") and trip is None
+    assert ran == [] and out["markdown"].startswith("## I need a bit more") and trip is None
 
 
 # --- Focused questions: scope and topics ---
