@@ -743,7 +743,7 @@
                              <div class="muted">${esc(words)}</div>
                              <div class="temps"><b>${deg(d.high)}</b> / ${deg(d.low)}</div>
                              <div>Rain: ${d.rain_chance == null ? "unknown" : d.rain_chance + "%"}</div>
-                             <span class="tag ${typical ? "typical" : "forecast"}">${typical ? "Typical" : "Forecast"}</span>`,
+                             <span class="tag ${typical ? "typical" : "forecast"}">${typical ? "Historical" : "Forecast"}</span>`,
                         ),
                     );
                 }
@@ -763,7 +763,7 @@
                 holder.appendChild(canvas);
                 wrap.appendChild(holder);
                 const mixed = days.some((d) => d.mode === "historical");
-                if (mixed) wrap.appendChild(el("p", "chart-note", "Solid: forecast. Dashed: typical for these dates in past years."));
+                if (mixed) wrap.appendChild(el("p", "chart-note", "Solid: forecast. Dashed: historical averages for these dates in past years."));
                 // Screen readers: what the picture adds (range, warmest and coldest days, trend)
                 const hi = days.reduce((a, d) => (d.high > a.high ? d : a));
                 const lo = days.reduce((a, d) => (d.low < a.low ? d : a));
