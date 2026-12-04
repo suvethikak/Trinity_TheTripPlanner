@@ -144,10 +144,15 @@ def _note_source(data: dict) -> str:
     return (other or sources or [f"Wikivoyage ({LICENSE})"])[0]
 
 
+def _cites(fact: Fact, source: str) -> bool:
+    """Whether the fact cites this section: its URL, whatever the model did with the rest."""
+    return source.split(" ")[0] in fact.source
+
+
 def section_of(data: dict, fact: Fact) -> str | None:
     """The Wikivoyage section a fact cites (Get around, Eat, Stay safe, Respect), for the page's
     tip cards; None if its source is none of the tool's sections."""
-    return next((h for h, s in data.get("sections", {}).items() if s["source"] == fact.source), None)
+    return next((h for h, s in data.get("sections", {}).items() if _cites(fact, s["source"])), None)
 
 
 def country_tag(data: dict, fact: Fact) -> str:
@@ -157,8 +162,8 @@ def country_tag(data: dict, fact: Fact) -> str:
     partial = data.get("from_country")
     if not partial:
         return ""
-    sources = {data["sections"][h]["source"] for h in partial["sections"] if h in data["sections"]}
-    if fact.source not in sources:
+    sources = [data["sections"][h]["source"] for h in partial["sections"] if h in data["sections"]]
+    if not any(_cites(fact, s) for s in sources):
         return ""
     return f" This is general advice for {partial['country']} as a whole, not {partial['city']} specifically."
 

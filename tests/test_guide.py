@@ -249,3 +249,9 @@ def test_whole_guide_from_the_country_is_all_country_wide():
             "notes": ["Wikivoyage has no article named X, so this guide is general advice for Japan as a whole, not X specifically."]}
     out = guide.finish_guide(_facts("Trains run often.", source=data["sections"]["Get around"]["source"]), data)
     assert [(f.topic, f.country_wide) for f in out.facts] == [("note", True), ("Get around", True)]
+
+
+def test_section_and_tag_match_by_url_when_the_model_trims_the_source():
+    trimmed = SAFE.split(" ")[0]  # the model dropped " (Wikivoyage, CC BY-SA 4.0)"
+    out = guide.finish_guide(_facts("Pickpockets are rare.", source=trimmed), KYOTO_DATA)
+    assert out.facts[0].topic == "Stay safe" and out.facts[0].country_wide and out.facts[0].text.endswith(TAG)

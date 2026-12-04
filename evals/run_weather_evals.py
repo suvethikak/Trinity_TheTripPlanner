@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from agents import Runner, set_tracing_disabled  # noqa: E402
 
-from schemas import TripRequest, WeatherFindings  # noqa: E402
+from schemas import TripRequest, WeatherDay, WeatherFindings  # noqa: E402
 import subagents.weather as weather_module  # noqa: E402
 from subagents.weather import finish_weather, weather_agent  # noqa: E402
 
@@ -55,12 +55,15 @@ def check(case: dict, out: WeatherFindings, data: dict) -> list[str]:
     fails, expect = [], case["expect"]
     if [d["mode"] for d in data["days"]] != expect["modes"]:
         fails.append(f"tool modes {[d['mode'] for d in data['days']]}, expected {expect['modes']}")
-    want = [{k: d[k] for k in ("date", "mode", "high", "low", "precipitation")} for d in data["days"]]
+    want = [{k: d.get(k) for k in WeatherDay.model_fields} for d in data["days"]]
     got = [d.model_dump(mode="json") for d in out.days]
     if got != want:
         fails.append(f"days differ from the tool's data: got {got}, tool gave {want}")
-    # For the page's day cards: every day has an icon code and a chance of rain
-    blank = [d.date.isoformat() for d in out.days if d.weather_code is None or d.rain_chance is None]
+    # For the page's day cards: every day has an icon code and a chance of rain. Open-Meteo sometimes
+    # has no chance of rain for the last forecast day: then it stays unknown, never guessed.
+    last_forecast = data.get("forecast_covers_through")
+    blank = [d.date.isoformat() for d in out.days if d.weather_code is None or
+             (d.rain_chance is None and d.date.isoformat() != last_forecast)]
     if blank:
         fails.append(f"days without a weather code or rain chance: {blank}")
     ids = [f.id for f in out.facts]
