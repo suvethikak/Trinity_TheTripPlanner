@@ -81,6 +81,7 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Wikivoyage MediaWiki API: guide text and the country's "Buy > Money" section for the Money sub-agent, fixed sections looked up by heading (no semantic RAG). Attribution required (CC BY-SA 4.0).
 - OpenStreetMap Overpass API: named places, places matching interests (by OSM tag), and opening_hours. "PH off" = closed on public holidays; missing PH info = unknown, never guess.
 - TikTok oEmbed (https://www.tiktok.com/oembed?url=...): caption and author for favorited links. Cache results.
+- OSM Nominatim (holidays.lookup_region): the destination's ISO 3166-2 region, so a regional holiday says whether it reaches the destination. Follow the usage policy (https://operations.osmfoundation.org/policies/nominatim/): at most 1 request/s for the whole app, identifying User-Agent, cache results, light use, show "© OpenStreetMap contributors". Places can reuse it for `Place.region`.
 
 ## Agents
 - Lead (Person A): parses the trip request, fans out to sub-agents in one parallel turn.

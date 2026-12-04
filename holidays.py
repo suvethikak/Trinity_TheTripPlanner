@@ -2,8 +2,18 @@
 
 Only holidays of type "Public" count: Bank, School, Optional, and Observance days don't close places.
 A regional holiday keeps its ISO 3166-2 codes, so Places can match it to where each place is.
-A failed fetch is stated as a fact (holidays unknown), never as "no holidays"."""
+A failed fetch is stated as a fact (holidays unknown), never as "no holidays".
 
+A regional holiday's fact also says whether the destination's own region has it: lookup_region
+asks OpenStreetMap's Nominatim which region (ISO 3166-2) a city is in. Places can reuse it to
+fill Place.region. Nominatim's usage policy (https://operations.osmfoundation.org/policies/nominatim/):
+at most 1 request per second for the whole app, an identifying User-Agent (http_cache.HEADERS),
+results cached, light use only, and "© OpenStreetMap contributors" shown wherever its data is
+used. So: one call per city per process, only when the trip has a regional holiday, spaced at
+least NOMINATIM_GAP_SECONDS apart; a failed lookup keeps the codes-only wording."""
+
+import asyncio
+import time
 from datetime import date
 
 from http_cache import NotFound, Unavailable, get_json
@@ -11,6 +21,39 @@ from schemas import Fact, Holiday, TripRequest
 
 NAGER = "https://date.nager.at/api/v4/Holidays/{country}/{year}"
 SOURCE = "Nager.Date (date.nager.at)"
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+REGION_SOURCE = f"{SOURCE}; destination's region from Nominatim, © OpenStreetMap contributors (ODbL)"
+NOMINATIM_GAP_SECONDS = 1.1  # the policy allows at most 1 request per second
+
+_regions: dict[tuple[str, str], dict | None] = {}  # (city, country code) -> region, kept for the process
+_locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}  # one per event loop (tests run several)
+_last_nominatim_call = 0.0
+
+
+async def lookup_region(city: str, country_code: str) -> dict | None:
+    """The city's region as {"code": "DE-BY", "name": "Bavaria", "codes": [...every ISO 3166-2 level]},
+    or None if Nominatim doesn't know the city. Raises NotFound or Unavailable from the API."""
+    global _last_nominatim_call
+    key = (city.strip().lower(), country_code.upper())
+    if key in _regions:
+        return _regions[key]
+    lock = _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock())
+    async with lock:  # one request at a time, NOMINATIM_GAP_SECONDS apart
+        if key in _regions:
+            return _regions[key]
+        wait = _last_nominatim_call + NOMINATIM_GAP_SECONDS - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        try:
+            data = await get_json(NOMINATIM, {"q": city, "countrycodes": country_code.lower(), "format": "jsonv2",
+                                              "addressdetails": 1, "limit": 1, "accept-language": "en"})
+        finally:
+            _last_nominatim_call = time.monotonic()
+    address = data[0].get("address", {}) if data else {}
+    codes = [v for k, v in sorted(address.items()) if k.startswith("ISO3166-2-lvl")]
+    region = {"code": codes[0], "name": address.get("state") or address.get("region") or codes[0], "codes": codes} if codes else None
+    _regions[key] = region
+    return region
 
 
 async def fetch_holidays(request: TripRequest) -> list[Holiday]:
@@ -30,9 +73,23 @@ async def fetch_holidays(request: TripRequest) -> list[Holiday]:
     return sorted(holidays, key=lambda h: (h.date, h.scope != "national", h.name))
 
 
-def holiday_facts(holidays: list[Holiday], request: TripRequest, error: str | None = None) -> list[Fact]:
+def _regional_where(h: Holiday, request: TripRequest, region: dict | None) -> tuple[str, str]:
+    """Where a regional holiday applies, and the fact's source. With the destination's region known,
+    say whether it is one of them."""
+    where = f"only in some regions of {request.country} ({', '.join(h.regions)})"
+    if region is None:
+        return where, SOURCE
+    mine = next((c for c in region["codes"] if c in h.regions), None)
+    if mine:
+        return f"{where}, including {region['name']} ({mine}), where {request.destination} is", REGION_SOURCE
+    return f"{where}, not in {region['name']} ({region['code']}), where {request.destination} is", REGION_SOURCE
+
+
+def holiday_facts(holidays: list[Holiday], request: TripRequest, error: str | None = None,
+                  region: dict | None = None) -> list[Fact]:
     """One citable fact per holiday, H1, H2, ..., so the Writer can cite them. When there are none,
-    or the fetch failed, a single H1 says so."""
+    or the fetch failed, a single H1 says so. region (from lookup_region) says whether a regional
+    holiday reaches the destination."""
     span = f"between {request.start_date.isoformat()} and {request.end_date.isoformat()}"
     if error:
         return [Fact(id="H1", text=f"{error} Public holidays {span} are unknown.", source=SOURCE)]
@@ -40,8 +97,8 @@ def holiday_facts(holidays: list[Holiday], request: TripRequest, error: str | No
         return [Fact(id="H1", text=f"There are no public holidays in {request.country} {span}.", source=SOURCE)]
     facts = []
     for i, h in enumerate(holidays, 1):
-        where = f"nationwide in {request.country}" if h.scope == "national" else "only in " + ", ".join(h.regions)
-        facts.append(Fact(id=f"H{i}", text=f"{h.date.isoformat()} is {h.name}, a public holiday {where}.", source=SOURCE))
+        where, source = (f"nationwide in {request.country}", SOURCE) if h.scope == "national" else _regional_where(h, request, region)
+        facts.append(Fact(id=f"H{i}", text=f"{h.date.isoformat()} is {h.name}, a public holiday {where}.", source=source))
     return facts
 
 
@@ -53,4 +110,10 @@ async def load_holidays(request: TripRequest) -> tuple[list[Holiday], list[Fact]
         return [], holiday_facts([], request, f"Nager.Date has no holiday data for country code {request.country_code}.")
     except Unavailable:
         return [], holiday_facts([], request, "Nager.Date could not be reached (rate limited or down).")
-    return holidays, holiday_facts(holidays, request)
+    region = None
+    if any(h.scope == "regional" for h in holidays):
+        try:
+            region = await lookup_region(request.destination, request.country_code)
+        except Exception:  # noqa: BLE001 - any lookup failure keeps the codes-only wording
+            region = None
+    return holidays, holiday_facts(holidays, request, region=region)

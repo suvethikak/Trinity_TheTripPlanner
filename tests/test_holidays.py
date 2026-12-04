@@ -13,14 +13,22 @@ def trip(start, end, code="DE", country="Germany"):
                        home_currency="USD", local_currency="EUR", request_text="hi")
 
 
-def nager(by_year):
+def nager(by_year, places=None):
+    """Fake Nager.Date by year, and fake Nominatim: places maps a city to its address (none: unknown)."""
     seen = []
 
     async def get_json(url, params=None):
         seen.append(url)
+        if url == holidays.NOMINATIM:
+            address = (places or {}).get(params["q"])
+            return [{"address": address}] if address else []
         return by_year[int(url.rsplit("/", 1)[1])]
 
     return get_json, seen
+
+
+BAVARIA = {"Munich": {"state": "Bavaria", "ISO3166-2-lvl4": "DE-BY", "country_code": "de"}}
+BERLIN = {"Munich": {"state": "Berlin", "ISO3166-2-lvl4": "DE-BE", "country_code": "de"}}
 
 
 def h(day, name, national=True, regions=None, types=("Public",)):
@@ -65,7 +73,8 @@ def test_facts_name_regions_and_number_from_h1(monkeypatch):
     hols, facts = run(holidays.load_holidays(request))
     assert [f.id for f in facts] == ["H1", "H2"]
     assert facts[0].text == "2027-01-01 is New Year's Day, a public holiday nationwide in Germany."
-    assert facts[1].text == "2027-01-06 is Epiphany, a public holiday only in DE-BW, DE-BY, DE-ST."
+    assert facts[1].text == "2027-01-06 is Epiphany, a public holiday only in some regions of Germany (DE-BW, DE-BY, DE-ST)."
+    assert facts[1].source == holidays.SOURCE  # the fake Nominatim doesn't know Munich
     assert all("Nager.Date" in f.source for f in facts)
 
 
@@ -100,3 +109,72 @@ def test_unreachable_says_holidays_are_unknown(monkeypatch):
     monkeypatch.setattr(holidays, "get_json", busy)
     hols, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 2))))
     assert hols == [] and "could not be reached" in facts[0].text and "unknown" in facts[0].text
+
+
+def regional_facts(monkeypatch, places):
+    get_json, seen = nager({2027: Y2027}, places)
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    _, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
+    return facts, seen
+
+
+def test_regional_holiday_names_the_destination_region_when_it_has_it(monkeypatch):
+    facts, _ = regional_facts(monkeypatch, BAVARIA)
+    assert facts[1].text == ("2027-01-06 is Epiphany, a public holiday only in some regions of Germany "
+                             "(DE-BW, DE-BY, DE-ST), including Bavaria (DE-BY), where Munich is.")
+    assert "OpenStreetMap contributors" in facts[1].source
+    assert facts[0].source == holidays.SOURCE  # national holidays don't use Nominatim
+
+
+def test_regional_holiday_says_when_the_destination_region_does_not_have_it(monkeypatch):
+    facts, _ = regional_facts(monkeypatch, BERLIN)
+    assert facts[1].text.endswith(", not in Berlin (DE-BE), where Munich is.")
+
+
+def test_no_nominatim_call_without_a_regional_holiday(monkeypatch):
+    get_json, seen = nager({2026: Y2026}, BAVARIA)
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    run(holidays.load_holidays(trip(date(2026, 12, 25), date(2026, 12, 26))))
+    assert holidays.NOMINATIM not in seen
+
+
+def test_region_is_looked_up_once_per_city(monkeypatch):
+    get_json, seen = nager({2027: Y2027}, BAVARIA)
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    for _ in range(2):
+        run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
+    assert seen.count(holidays.NOMINATIM) == 1
+
+
+def test_failed_region_lookup_keeps_the_codes(monkeypatch):
+    get_nager, _ = nager({2027: Y2027})
+
+    async def get_json(url, params=None):
+        if url == holidays.NOMINATIM:
+            raise Unavailable("429")
+        return await get_nager(url, params)
+
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    _, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
+    assert facts[1].text.endswith("(DE-BW, DE-BY, DE-ST).") and facts[1].source == holidays.SOURCE
+
+
+def test_lookups_are_spaced_by_the_policy_gap(monkeypatch):
+    monkeypatch.setattr(holidays, "NOMINATIM_GAP_SECONDS", 1.1)
+    sleeps = []
+
+    async def fake_sleep(s):
+        sleeps.append(s)
+
+    async def get_json(url, params=None):
+        return [{"address": {"state": params["q"], "ISO3166-2-lvl4": "DE-XX"}}]
+
+    monkeypatch.setattr(holidays.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(holidays, "get_json", get_json)
+
+    async def two():
+        await holidays.lookup_region("A", "DE")
+        await holidays.lookup_region("B", "DE")
+
+    run(two())
+    assert len(sleeps) == 1 and 1.0 < sleeps[0] <= 1.1

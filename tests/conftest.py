@@ -15,3 +15,15 @@ def fresh_wikivoyage_articles():
     wikivoyage._articles.clear()
     yield
     wikivoyage._articles.clear()
+
+
+@pytest.fixture(autouse=True)
+def fresh_regions(monkeypatch):
+    """Each test looks up regions from its own fake API, without waiting between lookups."""
+    import holidays
+
+    holidays._regions.clear()
+    monkeypatch.setattr(holidays, "NOMINATIM_GAP_SECONDS", 0)
+    monkeypatch.setattr(holidays, "_last_nominatim_call", 0.0)
+    yield
+    holidays._regions.clear()
