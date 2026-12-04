@@ -563,16 +563,18 @@
             const fmtDay = (iso, opts = { weekday: "short", month: "short", day: "numeric" }) =>
                 parseDate(iso).toLocaleDateString(undefined, opts);
 
-            // --- Footnotes: one number per fact ID across the page, in reading order ---
-            // render() seeds the order with the IDs the Writer cites, in page order; facts shown only on
-            // cards get the next numbers as the cards render them.
-            const CITE = /\{\s*([A-Z]\d+(?:\s*,\s*[A-Z]\d+)*)\s*\}/g;
-            function citedIds(texts) {
-                const ids = [];
-                for (const t of texts)
-                    for (const m of (t || "").matchAll(CITE))
-                        for (const id of m[1].split(",").map((i) => i.trim())) if (!ids.includes(id)) ids.push(id);
-                return ids;
+            // --- Footnotes: one number per fact ID across the page, top to bottom ---
+            // Buttons get a provisional number as they are built; numberFootnotes() then renumbers them in
+            // page order (prose and cards together), so the numbers always go up as you scroll.
+            function numberFootnotes() {
+                state.fnOrder = [];
+                for (const b of document.querySelectorAll("button.fn")) {
+                    const id = b.dataset.fact;
+                    if (!state.fnOrder.includes(id)) state.fnOrder.push(id);
+                    const n = state.fnOrder.indexOf(id) + 1;
+                    b.textContent = n;
+                    b.setAttribute("aria-label", `Source ${n}`);
+                }
             }
             function factNumber(id) {
                 if (!state.findings?.facts?.[id]) return null;
@@ -999,8 +1001,6 @@
 
                 const focused = f.request.scope === "focused";
                 const sections = state.sections || {};
-                state.fnOrder = citedIds([sections.intro, ...TOPIC_ORDER.map((t) => sections[t]), sections.other])
-                    .filter((id) => f.facts[id]);
                 const intro = [sections.intro, focused ? sections.other : ""].filter(Boolean).join("\n\n");
                 $("answer").hidden = !(intro || (focused && !state.done));
                 $("answer").innerHTML = intro ? prose(intro) : '<p class="loading">Writing the answer...</p>';
@@ -1022,6 +1022,7 @@
                     box.appendChild(block);
                 }
                 if (!focused && sections.other) box.appendChild(el("section", "block prose", prose(sections.other)));
+                numberFootnotes();
             }
 
             function reset() {
