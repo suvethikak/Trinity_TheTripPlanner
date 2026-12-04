@@ -327,48 +327,85 @@
                 white-space: nowrap;
             }
 
-            /* Trip header card */
+            /* Trip header card: the front of a postcard, with an airmail border, a stamp and a postmark */
             #strip {
-                background: linear-gradient(135deg, var(--accent) 0%, var(--accent-dark) 100%);
-                color: #fff;
-                border-radius: var(--radius);
-                padding: 1.1rem 1.25rem;
-                margin-bottom: 1.25rem;
+                position: relative;
+                background: #fffaf0;
+                color: var(--ink);
+                border: 12px solid transparent;
+                border-image: repeating-linear-gradient(45deg, #c0392b 0 10px, #fffaf0 10px 20px, #1d4ed8 20px 30px, #fffaf0 30px 40px) 12;
+                padding: 1.2rem 1.4rem;
+                margin-bottom: 1.5rem;
                 display: flex;
                 flex-direction: column;
                 gap: 0.9rem;
             }
             #strip .trip-top {
-                display: flex;
-                gap: 1rem;
-                align-items: flex-start;
-                justify-content: space-between;
-                flex-wrap: wrap;
+                padding-right: 11rem; /* room for the postmark and stamp */
+                min-height: 5.5rem;
+            }
+            #strip .greet {
+                font-family: Georgia, "Times New Roman", serif;
+                font-style: italic;
+                font-size: 1.05rem;
+                color: #9a4a0b;
             }
             #strip .dest {
-                font-size: 1.6rem;
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: 2rem;
                 font-weight: 700;
-                letter-spacing: -0.01em;
-                display: flex;
-                align-items: center;
-                gap: 0.5rem;
+                color: var(--accent-dark);
+                line-height: 1.15;
             }
             #strip .when {
                 font-size: 0.95rem;
-                opacity: 0.92;
-                margin-top: 0.15rem;
+                color: var(--muted);
+                margin-top: 0.2rem;
+            }
+            .stamp {
+                position: absolute;
+                top: 0.9rem;
+                right: 1rem;
+                width: 4rem;
+                height: 4.75rem;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: var(--accent-soft);
+                color: var(--accent-dark);
+                outline: 1px solid #b9dcd6;
+                outline-offset: -6px;
+                /* perforated edge */
+                -webkit-mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
+                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
+                mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
+                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
+            }
+            .stamp svg {
+                width: 2.1rem;
+                height: 2.1rem;
+            }
+            .postmark {
+                position: absolute;
+                top: 0.6rem;
+                right: 4.6rem;
+                width: 6.2rem;
+                height: 6.2rem;
+                color: rgba(31, 41, 51, 0.55);
+                transform: rotate(-12deg);
             }
             #strip .stats {
                 display: flex;
                 flex-wrap: wrap;
+                align-items: center;
                 gap: 0.6rem;
-                border-top: 1px dashed rgba(255, 255, 255, 0.45);
+                border-top: 1px dashed #d8cfbf;
                 padding-top: 0.9rem;
             }
             #strip .stat {
                 display: flex;
                 flex-direction: column;
-                background: rgba(255, 255, 255, 0.14);
+                background: #f4eee2;
                 border-radius: 8px;
                 padding: 0.45rem 0.75rem;
                 min-width: 8rem;
@@ -381,31 +418,36 @@
                 font-size: 0.7rem;
                 text-transform: uppercase;
                 letter-spacing: 0.05em;
-                opacity: 0.92;
+                color: var(--muted);
             }
             .units {
                 display: inline-flex;
                 align-items: center;
                 gap: 0.4rem;
                 font-size: 0.75rem;
+                color: var(--muted);
+                margin-left: auto;
             }
             .units .seg {
                 display: inline-flex;
-                background: rgba(255, 255, 255, 0.18);
+                background: #efe8da;
                 border-radius: 999px;
                 padding: 3px;
             }
             .units button {
                 padding: 0.3rem 0.75rem;
                 background: none;
-                color: #fff;
+                color: var(--ink);
                 border-radius: 999px;
                 text-transform: none;
                 font-size: 0.85rem;
             }
+            .units button:hover {
+                background: rgba(15, 118, 110, 0.1);
+            }
             .units button[aria-pressed="true"] {
-                background: #fff;
-                color: var(--accent-dark);
+                background: var(--accent);
+                color: #fff;
                 font-weight: 600;
             }
 
@@ -473,11 +515,40 @@
                 font-weight: 600;
             }
 
-            /* Section blocks: icon heading and a thin accent stripe */
+            /* Section blocks: the backs of postcards, cream paper with a slight tilt, an accent stripe and
+               a faint divider line */
             .block {
-                padding: 0.25rem 0 0.25rem 1rem;
-                border-left: 3px solid var(--accent);
-                margin-bottom: 1.5rem;
+                position: relative;
+                background: #fffdf7;
+                border: 1px solid #e8dfcf;
+                border-left: 5px solid var(--accent);
+                box-shadow: 0 1px 2px rgba(60, 40, 10, 0.05), 0 10px 22px rgba(60, 40, 10, 0.08);
+                padding: 1rem 1.2rem;
+                margin-bottom: 1.6rem;
+            }
+            .block:nth-child(odd) {
+                transform: rotate(-0.4deg);
+            }
+            .block:nth-child(even) {
+                transform: rotate(0.35deg);
+            }
+            .block::before {
+                content: "POST CARD";
+                position: absolute;
+                right: 1rem;
+                top: 0.7rem;
+                font-size: 0.6rem;
+                letter-spacing: 0.25em;
+                color: #8a8174;
+            }
+            .block::after {
+                content: "";
+                position: absolute;
+                top: 2.4rem;
+                bottom: 1rem;
+                right: 30%;
+                border-left: 1px solid rgba(60, 40, 10, 0.06);
+                pointer-events: none;
             }
             .block:last-child {
                 margin-bottom: 0;
@@ -572,6 +643,12 @@
             .block[class*="block-"] {
                 border-left-color: var(--stripe);
             }
+            .block .cards,
+            .block .prose,
+            .block h3 {
+                position: relative;
+                z-index: 1;
+            }
             .block[class*="block-"] h3 .i {
                 color: var(--stripe);
             }
@@ -587,7 +664,8 @@
             }
             .day {
                 flex: none;
-                width: 8.25rem;
+                min-width: 8.25rem;
+                white-space: nowrap;
                 text-align: center;
                 display: flex;
                 flex-direction: column;
@@ -1231,11 +1309,12 @@
                 const top = el(
                     "div",
                     "trip-top",
-                    `<div><div class="dest">${icon("pin")} ${esc(place)}</div>
-                     <div class="when">${esc(fmtDay(r.start_date, { month: "short", day: "numeric" }))} to ${esc(fmtDay(r.end_date, year))} · ${days} day${days === 1 ? "" : "s"}</div></div>`,
+                    `<div class="greet">Greetings from</div><div class="dest">${esc(place)}</div>
+                     <div class="when">${esc(fmtDay(r.start_date, { month: "short", day: "numeric" }))} to ${esc(fmtDay(r.end_date, year))} · ${days} day${days === 1 ? "" : "s"}</div>`,
                 );
-                if (f.weather && f.weather.days.length) top.appendChild(unitToggle());
                 strip.appendChild(top);
+                strip.appendChild(postmark(r));
+                strip.appendChild(el("div", "stamp", icon("globe")));
                 const stats = el("div", "stats");
                 if (f.money && f.money.rate != null) stats.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${fmtDay(f.money.rate_date, year)}`));
                 if (f.weather && f.weather.days.length) {
@@ -1247,8 +1326,26 @@
                     const n = f.holidays.length;
                     stats.appendChild(stat(String(n), n === 1 ? "Public holiday" : "Public holidays"));
                 }
+                if (f.weather && f.weather.days.length) stats.appendChild(unitToggle());
                 if (stats.children.length) strip.appendChild(stats);
                 strip.hidden = false;
+            }
+
+            // A postmark: the dates and "Trinity" round a ring, wavy cancel lines beside it (decoration only)
+            function postmark(r) {
+                const short = { month: "short", day: "numeric" };
+                const ring = `TRINITY · ${fmtDay(r.start_date, short)} – ${fmtDay(r.end_date, short)} · ${parseDate(r.end_date).getFullYear()} ·`;
+                const wrap = el("div", "postmark");
+                wrap.setAttribute("aria-hidden", "true");
+                wrap.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <defs><path id="pm-ring" d="M50 50 m-35 0 a35 35 0 1 1 70 0 a35 35 0 1 1 -70 0" /></defs>
+                    <circle cx="50" cy="50" r="46" /><circle cx="50" cy="50" r="27" />
+                    <text font-size="8.5" letter-spacing="1" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">
+                        <textPath href="#pm-ring">${esc(ring.toUpperCase())}</textPath></text>
+                    <text x="50" y="54" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none"
+                        font-family="system-ui, sans-serif">${esc(r.destination.toUpperCase().slice(0, 10))}</text>
+                </svg>`;
+                return wrap;
             }
 
             const fmtNum = (n, max = 4) => Number(n).toLocaleString(undefined, { maximumSignificantDigits: max });
