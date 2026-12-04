@@ -13,7 +13,8 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 - `VERTEXAI_PROJECT` overrides the billed GCP project (default set in llm.py).
 - Tests (stdlib unittest, no network, no model calls): `uv run python -m unittest discover tests`
 - One test: `uv run python -m unittest tests.test_tiktok.OEmbedTest.test_statuses_and_cache`
-- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_tiktok.py). Follow that pattern for Overpass. No eval suite yet.
+- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_tiktok.py). Follow that pattern for Overpass.
+- Evals: one runner per suite in evals/ (`run_<suite>_evals.py`, cases in `<suite>_cases.json`); `--limit N`, `--match TEXT` (case-name filter), `--save` appends to evals/results/<suite>.jsonl. Each runner's docstring says how many model calls it makes.
 
 ## Architecture
 Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
@@ -42,6 +43,7 @@ Instagram saves (agreed with Person A, not built yet): a second saved-posts sour
 Places sub-agent (subagents/places.py, still a stub; agreed with Person A) works hand in hand with the TikTok and Instagram saves, in two modes:
 1. Saved places: find in OSM the places mentioned in saved TikTok/Instagram captions that match the destination.
 2. Request places: find in OSM the places the traveler named (`TripRequest.places`), plus places matching their interests (`TripRequest.interests`, e.g. "museums", "bakeries") by mapping each interest to OSM tags and querying Overpass around the destination. This replaces the plan's stretch goal of picking interest places from Wikivoyage in the Guide sub-agent.
+- Places runs only when the question touches holidays or closures (topic "holidays") or for a full briefing; a focused weather or money question skips it.
 - For every place, read `opening_hours` and produce one `ClosureStatus` per place per holiday (match regional holidays via `Place.region`). Facts use the P prefix.
 - To do (from Person A's app testing): when the traveler asks about holiday closures but names no places or interests, Places currently has nothing to check, so the briefing just says hours are unknown. Plan: pick a few top attractions near the destination (OSM `tourism=museum`/`tourism=attraction` with a `wikipedia`/`wikidata` tag, or the Wikivoyage "See" section) and check their `opening_hours`. Many OSM places lack PH info, so expect many "unknown" results; say so plainly (e.g. "many museums close on Christmas Day; check these before you go"), never guess.
 
@@ -86,9 +88,9 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - OSM Nominatim (holidays.lookup_region): the destination's ISO 3166-2 region, so a regional holiday says whether it reaches the destination. Follow the usage policy (https://operations.osmfoundation.org/policies/nominatim/): at most 1 request/s for the whole app, identifying User-Agent, cache results, light use, show "© OpenStreetMap contributors". Places can reuse it for `Place.region`.
 
 ## Agents
-- Lead (Person A): parses the trip request, fans out to sub-agents in one parallel turn.
+- Lead (Person A): fans out in one parallel turn to the sub-agents the question needs: all four for a full briefing, only the asked topics for a focused question (the Parser sets `scope` and `topics`).
 - Sub-agents: Weather, Money, Guide (Person A); Places with TikTok and Instagram saves, interest search, and the closure check (Person B).
-- Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry.
+- Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry. A focused question gets a short answer with no headings; a full request gets the sectioned briefing.
 - Holidays are fetched in code before the fan-out.
 - Base: the class's wikipedia-deep-research example.
 - The Writer's fact-ID check and retry are adapted from Person A's MLB project.

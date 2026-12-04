@@ -113,14 +113,14 @@ Inputs: destination, start date, end date, home currency, an optional TikTok exp
 
 1. Resolve the destination to coordinates, country code, and currency.
 2. Pick the weather mode: forecast for trip days within the next 16 days, historical averages for later days.
-3. Fetch holidays in code, then run the Weather, Money, Guide, and Places sub-agents in parallel.
+3. Fetch holidays in code, then run the Weather, Money, Guide, and Places sub-agents in parallel (a focused question, like "Any holidays?", sends only the ones it needs).
 4. TikTok: keep favorites only, fetch captions through oEmbed, extract places with the LLM, keep saves that match the destination.
 5. Closure check: look up each place's OSM opening\_hours for each trip holiday.
-6. The Writer turns the findings into the structured briefing (fact-ID check, one retry), shown in the web UI.
+6. The Writer turns the findings into the structured briefing (fact-ID check, one retry), shown in the web UI. A focused question gets a short cited answer, with a "Full briefing" button that runs the remaining sub-agents and reuses the findings already in hand.
 
 **Agents**:
 
-- Lead: parses the free-text trip request into structured fields (destination, dates, home currency, specific places), then sends all sub-agents out in one turn so they run in parallel
+- Lead: parses the free-text trip request into structured fields (destination, dates, home currency, specific places), then sends the sub-agents the request needs out in one turn so they run in parallel (all four for a general request)
 - Code fetches holidays before the fan-out, since the Places sub-agent and the Writer both need them
 - Sub-agents, each in a fresh context with only its own tools: Weather, Money, Guide (Wikivoyage sections), and Places (specific places from the request plus TikTok saves, with the closure check)
 - Writer: sees only the request and the sub-agents' findings, never the raw tools; code computes the facts, the Writer cites them by fact ID, and code checks the briefing, with one retry if a check fails
@@ -143,7 +143,7 @@ Suggested core four: parallel fan-out, structured output, dynamic instructions, 
 | --- | --- | --- |
 | Parallel fan-out | Multi-Agent | Separate sub-agents for weather, money, guide, and TikTok saves run at once; the Writer agent assembles the briefing |
 | Structured output | Tools and Harnesses | Briefing schema; place extraction from captions |
-| Dynamic instructions | Tools and Harnesses | Forecast vs. historical mode changes the prompt and data |
+| Dynamic instructions | Tools and Harnesses | Forecast vs. historical mode changes the prompt and data; the question's scope changes which sub-agents the Lead calls and whether the Writer writes a short answer or a full briefing |
 | Offline eval suite | Evaluation | Deterministic checks against API ground truth |
 | Guardrails | Tools and Harnesses | Strip private data from the export; flag unknown closures instead of guessing; code checks the Writer's cited facts, with one retry |
 | Named entity matching | Text2SQL | Caption text to real places to OSM entries |
@@ -243,7 +243,8 @@ Three tasks for the README, each with exact steps and what the grader should see
 
 1. Trip starting within 16 days: briefing uses the real forecast, lists holidays, and shows the exchange rate.
 2. Trip more than 16 days away: briefing uses historical averages and says so.
-3. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places with open, closed, or unknown status on holidays.
+3. Ask a short question ("Any holidays?"): a short cited answer appears; click "Full briefing" and the other sub-agents run in parallel for the full briefing.
+4. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places with open, closed, or unknown status on holidays.
 
 ## Claude Code setup
 

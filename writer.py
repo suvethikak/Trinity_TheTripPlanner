@@ -70,9 +70,9 @@ FOCUSED = f"""\
 The traveler asked a specific question. Answer it briefly in markdown from the facts you're given,
 and nothing else: the facts were gathered for this question.
 
-- Start with the direct answer ("Yes, one public holiday falls in your trip: ..."). Write a few
-  sentences, or a few short bullets when there are several items. No headings, no introduction,
-  no closing summary. State each fact once.
+- Start with the direct answer to the question asked. Write a few sentences, or a few short
+  bullets when there are several items. No headings, no introduction, no closing summary. State
+  each fact once, and say nothing about topics you have no facts for.
 {RULES}"""
 
 
