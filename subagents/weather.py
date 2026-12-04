@@ -110,12 +110,29 @@ async def fetch_history(lat: float, lon: float, days: list[date], today: date) -
         codes = [r[3] for r in rows if r[3] is not None]
         out[day] = {"high": round(sum(r[0] for r in rows) / n, 1), "low": round(sum(r[1] for r in rows) / n, 1),
                     "precipitation": round(sum(r[2] for r in rows) / n, 1),
-                    # the most common condition over the years (the newest year wins a tie)
-                    "weather_code": max(codes, key=codes.count) if codes else None,  # rows run newest first
+                    "weather_code": typical_code(codes),  # rows run newest first
                     "rain_chance": round(100 * sum(r[2] >= WET_MM for r in rows) / n),
                     "years_averaged": n}
     span = f"{min(used)}-{max(used)}" if used else ""
     return out, span
+
+
+# WMO weather codes grouped by kind of sky, mildest first (the same groups as the page's icons).
+SKIES = [(0, 1, 2), (3,), (45, 48), (51, 53, 55, 56, 57), (61, 63, 65, 66, 67, 80, 81, 82),
+         (71, 73, 75, 77, 85, 86), (95, 96, 99)]
+
+
+def typical_code(codes: list[int]) -> int | None:
+    """One sky for a date from its past years (newest first): the most common kind of sky, so clear
+    years (codes 0, 1, and 2) count together and a couple of snowy years can't outvote them; a tie
+    goes to the milder kind. Within that kind, the most common code (the newest year wins a tie)."""
+    if not codes:
+        return None
+    kind = lambda c: next((i for i, g in enumerate(SKIES) if c in g), len(SKIES))  # noqa: E731
+    kinds = [kind(c) for c in codes]
+    best = min(set(kinds), key=lambda k: (-kinds.count(k), k))
+    same = [c for c in codes if kind(c) == best]
+    return max(same, key=same.count)
 
 
 def fahrenheit(celsius: float) -> int:

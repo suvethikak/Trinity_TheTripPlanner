@@ -168,3 +168,12 @@ def test_finish_weather_fills_days_from_the_tool():
     out = weather.finish_weather(weather.WeatherAnswer(facts=[Fact(id="W1", text="Mild.", source="O")]), data)
     assert out.days[0].model_dump(mode="json") == data["days"][0] and out.facts[0].id == "W1"
     assert weather.finish_weather(weather.WeatherAnswer(facts=[]), None).days == []
+
+
+def test_typical_code_groups_skies_before_counting():
+    # Madrid, Mar 16 over 2026-2017 (newest first): 0, 3, and snow 73 twice each; clear skies count 4
+    assert weather.typical_code([2, 73, 3, 3, 0, 51, 73, 1, 53, 0]) == 0
+    # a tie between kinds goes to the milder one
+    assert weather.typical_code([73, 61]) == 61
+    assert weather.typical_code([71, 73, 73]) == 73
+    assert weather.typical_code([]) is None
