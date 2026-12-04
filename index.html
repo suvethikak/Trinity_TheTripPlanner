@@ -539,7 +539,7 @@
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [] };
             const charts = [];
 
             const TOPIC_ORDER = ["weather", "holidays", "money", "guide"];
@@ -563,11 +563,21 @@
             const fmtDay = (iso, opts = { weekday: "short", month: "short", day: "numeric" }) =>
                 parseDate(iso).toLocaleDateString(undefined, opts);
 
-            // --- Footnotes: one number per fact ID across the page, in briefing order ---
+            // --- Footnotes: one number per fact ID across the page, in reading order ---
+            // render() seeds the order with the IDs the Writer cites, in page order; facts shown only on
+            // cards get the next numbers as the cards render them.
+            const CITE = /\{\s*([A-Z]\d+(?:\s*,\s*[A-Z]\d+)*)\s*\}/g;
+            function citedIds(texts) {
+                const ids = [];
+                for (const t of texts)
+                    for (const m of (t || "").matchAll(CITE))
+                        for (const id of m[1].split(",").map((i) => i.trim())) if (!ids.includes(id)) ids.push(id);
+                return ids;
+            }
             function factNumber(id) {
-                const ids = Object.keys(state.findings?.facts || {});
-                const i = ids.indexOf(id);
-                return i < 0 ? null : i + 1;
+                if (!state.findings?.facts?.[id]) return null;
+                if (!state.fnOrder.includes(id)) state.fnOrder.push(id);
+                return state.fnOrder.indexOf(id) + 1;
             }
             function footnote(id) {
                 const n = factNumber(id);
@@ -989,6 +999,8 @@
 
                 const focused = f.request.scope === "focused";
                 const sections = state.sections || {};
+                state.fnOrder = citedIds([sections.intro, ...TOPIC_ORDER.map((t) => sections[t]), sections.other])
+                    .filter((id) => f.facts[id]);
                 const intro = [sections.intro, focused ? sections.other : ""].filter(Boolean).join("\n\n");
                 $("answer").hidden = !(intro || (focused && !state.done));
                 $("answer").innerHTML = intro ? prose(intro) : '<p class="loading">Writing the answer...</p>';

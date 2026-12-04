@@ -122,6 +122,8 @@ def writer_prompt(request: TripRequest, groups: dict[str, list[Fact] | None]) ->
         if name not in groups:  # not asked about: a focused question
             continue
         facts = groups.get(name)
+        if name == "places" and facts == []:  # Places ran and found nothing: the page's card says so
+            continue
         lines.append(f"\n{name.title()}" + ("" if focused(request) else f" ({heading})") + ":")
         if not facts:
             lines.append("No findings.")

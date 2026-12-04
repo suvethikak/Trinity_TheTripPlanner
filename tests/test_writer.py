@@ -209,3 +209,14 @@ def test_groups_of_follows_the_topics():
     assert sorted(writer.groups_of(run)) == ["holidays", "places"]
     run.request = REQ
     assert writer.groups_of(run)["money"] is None and sorted(writer.groups_of(run)) == sorted(writer.PARTS)
+
+
+def test_empty_places_is_left_out_of_the_prompt():
+    # Places ran and found nothing: no Places line for the Writer to echo, and no P facts required
+    groups = {**GROUPS, "places": []}
+    prompt = writer.writer_prompt(REQ, groups)
+    assert "Places" not in prompt and "No findings." not in prompt and "H1:" in prompt
+    draft = GOOD.replace(" The Deutsches Museum is closed that day {P1}.", "")
+    assert writer.check(draft, writer.fact_book(groups), REQ) == []
+    # A sub-agent that returned nothing still gets the "No findings." line
+    assert "No findings." in writer.writer_prompt(REQ, {**GROUPS, "money": None})
