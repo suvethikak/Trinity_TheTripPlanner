@@ -43,6 +43,10 @@ class Holiday(BaseModel):
     name: str
     scope: Literal["national", "regional"]
     regions: list[str] = Field(default_factory=list, description="ISO 3166-2 codes, empty if national")
+    # Regional holidays only, filled in code from the destination's region (holidays.lookup_region);
+    # None when it is national or the region is unknown.
+    destination_region: str | None = Field(default=None, description="Name of the destination's region, e.g. 'Bavaria'")
+    reaches_destination: bool | None = Field(default=None, description="Whether the holiday applies at the destination")
 
 
 class Place(BaseModel):
@@ -80,6 +84,10 @@ class Fact(BaseModel):
                                 "M1 is always the exchange rate, or that there is none")
     text: str
     source: str = Field(description="URL or name of the data source")
+    # For the page's tiles and cards. Money facts: rate, cash, cards, tipping, or other (the model
+    # picks). Guide facts: the Wikivoyage section, and whether it is country-wide (filled in code).
+    topic: str | None = Field(default=None, description="Money facts only: rate, cash, cards, tipping, or other")
+    country_wide: bool | None = Field(default=None, description="Leave empty: filled in code")
 
 
 class WeatherDay(BaseModel):
@@ -88,6 +96,8 @@ class WeatherDay(BaseModel):
     high: float = Field(description="Degrees Celsius")
     low: float = Field(description="Degrees Celsius")
     precipitation: float = Field(description="Millimeters")
+    weather_code: int | None = Field(default=None, description="WMO weather code: forecast, or the most common over past years")
+    rain_chance: int | None = Field(default=None, description="Percent: forecast chance, or share of past years that were wet")
 
 
 class WeatherFindings(BaseModel):
@@ -95,10 +105,30 @@ class WeatherFindings(BaseModel):
     facts: list[Fact]
 
 
+class RatePoint(BaseModel):
+    date: date
+    rate: float
+
+
+class RateTrend(BaseModel):
+    """The last 90 days of the rate, for a sparkline. Filled in code from Frankfurter."""
+
+    from_date: date
+    from_rate: float
+    change_percent: float
+    low: float
+    high: float
+    series: list[RatePoint]
+
+
 class MoneyFindings(BaseModel):
     rate: float | None = Field(description="1 home_currency = rate local_currency; null when no rate is available")
     rate_date: date | None = Field(description="Date of the rate; null when no rate is available")
     facts: list[Fact]
+    # Filled in code (subagents/money.py finish_money), never by the model.
+    base: str | None = Field(default=None, description="Home currency, ISO 4217")
+    quote: str | None = Field(default=None, description="Local currency, ISO 4217")
+    trend: RateTrend | None = None
 
 
 class GuideFindings(BaseModel):
