@@ -8,6 +8,7 @@ any required fact the Writer still left out (in the fact's own words), and turns
 source footnotes, so no raw ID reaches the traveler.
 """
 
+import html
 import json
 import re
 from dataclasses import dataclass, field
@@ -197,7 +198,9 @@ def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:
 
 
 def normalize(text: str) -> str:
-    """Citations after the full stop move inside it; [W1] becomes {W1}."""
+    """Citations after the full stop move inside it; [W1] becomes {W1}. HTML entities the model
+    sometimes writes (St. Stephen&#39;s Day) become real characters."""
+    text = html.unescape(text)
     text = RAW_ID.sub(lambda m: "{" + m[1] + "}", text)
     return CITATION_AFTER_STOP.sub(lambda m: m[2] + m[1], text)
 

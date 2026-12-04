@@ -160,3 +160,7 @@ def test_g1_and_one_more_guide_fact_are_required():
     assert writer.missing_ids(book, ["G2"]) == ["G1"]
     assert writer.missing_ids(book, ["G1"]) == ["G2"]  # a note alone is not a guide
     assert writer.missing_ids(book, ["G1", "G2"]) == []
+
+
+def test_html_entities_are_unescaped():
+    assert writer.normalize("St. Stephen&#39;s Day {H2}.") == "St. Stephen's Day {H2}."
