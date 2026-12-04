@@ -84,7 +84,9 @@ def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
         if f.country_wide != wide:
             fails.append(f"{f.id}'s country_wide is {f.country_wide}, expected {wide}")
     text = " ".join(f.text for f in out.facts).lower()
-    if fallback and not any(w in text for w in FALLBACK_WORDS):
+    # Advice from the country article must say so: a whole-guide note, or a tag on each such tip
+    # (when no tip uses a country-only section, there is nothing to say).
+    if (data["notes"] or any(f.country_wide for f in out.facts)) and not any(w in text for w in FALLBACK_WORDS):
         fails.append("no fact states the tool's note about a missing article or section")
     return fails
 
