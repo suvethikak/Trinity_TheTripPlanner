@@ -14,7 +14,7 @@ from agents import Agent, RunContextWrapper, Runner
 
 from http_cache import NotFound, Unavailable
 from llm import MODEL, SETTINGS
-from schemas import ParsedRequest, TripRequest
+from schemas import TOPICS, ParsedRequest, TripRequest
 from subagents.weather import geocode
 
 MAX_TRIP_DAYS = 30
@@ -46,7 +46,14 @@ Read a traveler's form and free-text request. Today is {today.isoformat()} ({tod
   invent dates the traveler did not give: leave them empty.
 - home_currency: the form's, else one the request states or clearly implies ("I live in London"
   -> GBP). Leave it empty otherwise. Write currency codes in ISO 4217 ("dollars" from the US -> USD).
-- Copy the request text word for word, and list any specific places and interests it names."""
+- Copy the request text word for word, and list any specific places and interests it names.
+- scope and topics: how much the traveler wants to know.
+  - "focused" when the request only asks one or two specific questions ("Any holidays?", "Will it
+    rain and do I need cash?"). topics are the ones those questions need: weather (rain,
+    temperature, clothes, packing), holidays (public holidays, whether places are open or closed),
+    money (exchange rate, cash, cards, tipping), guide (getting around, food, safety, local tips).
+  - "full" for anything else: help planning, a general briefing, interests or places to visit
+    without a specific question, or no request text at all. Leave topics empty for full."""
 
 
 parser = Agent(
@@ -60,6 +67,15 @@ parser = Agent(
 
 def _code(value: str | None) -> str:
     return (value or "").strip().upper()
+
+
+def scope_of(parsed: ParsedRequest, request_text: str) -> tuple[str, list[str]]:
+    """The Parser's scope, checked: full (every topic) unless a focused request names some but not all
+    topics. An empty request is always full: there is no question to focus on."""
+    topics = [t for t in TOPICS if t in parsed.topics]
+    if parsed.scope != "focused" or not request_text.strip() or not topics or len(topics) == len(TOPICS):
+        return "full", list(TOPICS)
+    return "focused", topics
 
 
 def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
@@ -100,11 +116,12 @@ def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
         out.problems.append(f"Which currency is used in {destination}?")
 
     if not out.problems:
+        text = form.get("request") or parsed.request_text
+        scope, topics = scope_of(parsed, text)
         out.request = TripRequest(
             destination=destination, country=parsed.country, country_code=_code(parsed.country_code),
             start_date=start, end_date=end, home_currency=home, local_currency=local,
-            places=parsed.places, request_text=form.get("request") or parsed.request_text,
-            interests=parsed.interests,
+            places=parsed.places, request_text=text, interests=parsed.interests, scope=scope, topics=topics,
         )
     return out
 

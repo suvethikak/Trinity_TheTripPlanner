@@ -13,7 +13,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
-from agents import Agent, Runner
+from agents import Agent, RunContextWrapper, Runner
 
 from llm import MODEL, SETTINGS
 from schemas import Fact, TripRequest
@@ -42,30 +42,55 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 ABBREVIATION = re.compile(r"(?:\b[A-Z][a-z]{0,2}|\b[a-z]|\be\.g|\bi\.e|\bapprox)\.$")  # St. Dr. U.S. e.g.
 
 
-writer = Agent(
-    name="Writer",
-    instructions="""\
+# The rules both kinds of answer share: citations, which facts to use, and numbers.
+RULES = """\
+- End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
+  "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
+- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
+  least one more Guide fact, among the facts you're given. G1 is the guide's top fact, or its note
+  that the guide is general advice for the whole country, not the city; a Guide fact may also say
+  it is country-wide advice. Keep that meaning plain. Say which holiday closes which place, and say
+  when a place's hours are unknown.
+- Copy numbers and dates from the facts exactly. Do no arithmetic and no unit conversions, and
+  add nothing from general knowledge.
+- Answer the traveler's questions from the facts: a question about clothes is answered by the
+  temperatures, one about a place by its holiday hours. Only if no fact bears on a question, say so
+  in one sentence."""
+
+FULL = f"""\
 Write a short trip briefing in markdown from the facts you're given, and nothing else.
 
 - Use these sections, in this order, and leave out a section only when it has no facts:
   ## Weather, ## Holidays and your places, ## Money, ## Getting around and local tips.
   No introduction or summary: start with ## Weather.
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
-- End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
-  "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
-- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
-  least one more Guide fact. G1 is the guide's top fact, or its note that the guide is general
-  advice for the whole country, not the city; a Guide fact may also say it is country-wide advice.
-  Keep that meaning plain. Say which holiday closes which place, and say when a place's
-  hours are unknown.
-- Copy numbers and dates from the facts exactly. Do no arithmetic and no unit conversions, and
-  add nothing from general knowledge.
-- Answer the traveler's questions from the facts: a question about clothes is answered by the
-  temperatures, one about a place by its holiday hours. Only if no fact bears on a question, say so
-  in one sentence.""",
+{RULES}"""
+
+FOCUSED = f"""\
+The traveler asked a specific question. Answer it briefly in markdown from the facts you're given,
+and nothing else: the facts were gathered for this question.
+
+- Start with the direct answer ("Yes, one public holiday falls in your trip: ..."). Write a few
+  sentences, or a few short bullets when there are several items. No headings, no introduction,
+  no closing summary. State each fact once.
+{RULES}"""
+
+
+def writer_instructions(ctx: RunContextWrapper[TripRequest], agent: Agent) -> str:
+    """Dynamic: a short answer for a focused question, the sectioned briefing otherwise."""
+    return FOCUSED if focused(ctx.context) else FULL
+
+
+writer = Agent(
+    name="Writer",
+    instructions=writer_instructions,
     model=MODEL,
     model_settings=SETTINGS,
 )
+
+
+def focused(request: TripRequest | None) -> bool:
+    return getattr(request, "scope", "full") == "focused"
 
 
 @dataclass
@@ -91,8 +116,10 @@ def writer_prompt(request: TripRequest, groups: dict[str, list[Fact] | None]) ->
     lines = [f"Traveler's request: {request.request_text}",
              f"Trip: {request.destination}, {request.country}, {request.start_date} to {request.end_date}", "", "Facts:"]
     for name, (_, heading) in PARTS.items():
+        if name not in groups:  # not asked about: a focused question
+            continue
         facts = groups.get(name)
-        lines.append(f"\n{name.title()} ({heading}):")
+        lines.append(f"\n{name.title()}" + ("" if focused(request) else f" ({heading})") + ":")
         if not facts:
             lines.append("No findings.")
         for f in facts or []:
@@ -169,7 +196,11 @@ def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:
     problems = []
     cited = ids_in(text)
     intro = text.split("## ")[0].strip()
-    if intro:
+    if focused(request):
+        heads = [l.strip() for l in text.split("\n") if l.lstrip().startswith("#")]
+        if heads:
+            problems.append(f'Remove the heading "{heads[0]}": a short answer has no headings.')
+    elif intro:
         problems.append(f'Remove the introduction before the first section ("{intro[:60]}"): start with ## Weather.')
     for m in RAW_ID.finditer(text):
         problems.append(f"{m[0]} is written in square brackets: cite facts in braces, like {{{m[1]}}}.")
@@ -208,7 +239,9 @@ def normalize(text: str) -> str:
 def repair(text: str, book: dict[str, Fact], request: TripRequest, out: Briefing) -> str:
     """Drop sentences that cite unknown IDs or hold numbers no cited fact has, drop repeat citations,
     then add any required fact still missing, in its own words."""
-    if "## " in text:  # no introduction: the briefing starts at its first section
+    if focused(request):  # a short answer has no headings
+        text = "\n".join(l for l in text.split("\n") if not l.lstrip().startswith("#"))
+    elif "## " in text:  # no introduction: the briefing starts at its first section
         text = text[text.index("## "):]
     free, seen, lines = allowed_numbers(request), set(), text.split("\n")
     kept: dict[int, list[str]] = {}
@@ -235,8 +268,12 @@ def repair(text: str, book: dict[str, Fact], request: TripRequest, out: Briefing
 
     out.added = missing_ids(book, ids_in(text))
     for i in out.added:
-        heading = next(h for p, h in PARTS.values() if p == i[0])
-        text = add_to_section(text, heading, f"- {book[i].text.rstrip('.')} {{{i}}}.")
+        bullet = f"- {book[i].text.rstrip('.')} {{{i}}}."
+        if focused(request):
+            text = text.rstrip() + "\n" + bullet
+        else:
+            heading = next(h for p, h in PARTS.values() if p == i[0])
+            text = add_to_section(text, heading, bullet)
     return text
 
 
@@ -275,7 +312,7 @@ def render(text: str, book: dict[str, Fact], groups: dict[str, list[Fact] | None
 
     body = CITATION.sub(lambda m: marks(m) if all(i in book for i in ids_in(m[0])) else "", text)
     body = re.sub(r"\s+(\[\d+\])", r" \1", body)
-    absent = [name for name in PARTS if groups.get(name) is None]
+    absent = [name for name in PARTS if name in groups and groups[name] is None]  # sent, but nothing came back
     if absent:
         body += "\n\n*No findings came back for: " + ", ".join(absent) + ".*"
     if numbers:
@@ -287,14 +324,14 @@ async def write_briefing(request: TripRequest, groups: dict[str, list[Fact] | No
     """One Writer call, code checks, at most one retry with the problems, then code repairs and renders."""
     book = fact_book(groups)
     prompt = writer_prompt(request, groups)
-    result = await Runner.run(writer, prompt, hooks=hooks)
+    result = await Runner.run(writer, prompt, context=request, hooks=hooks)
     draft = normalize(str(result.final_output))
     out = Briefing(markdown="")
     out.first_problems = check(draft, book, request)
     if out.first_problems:
         fix = (f"{prompt}\n\nYour draft:\n\n{draft}\n\nRewrite the draft to fix these problems and keep "
                "everything else as it is:\n- " + "\n- ".join(out.first_problems))
-        result = await Runner.run(writer, fix, hooks=hooks)
+        result = await Runner.run(writer, fix, context=request, hooks=hooks)
         draft = normalize(str(result.final_output))
         out.final_problems = check(draft, book, request)
     out.cited = repair(draft, book, request, out) if out.final_problems else draft
@@ -303,11 +340,16 @@ async def write_briefing(request: TripRequest, groups: dict[str, list[Fact] | No
 
 
 def groups_of(run) -> dict[str, list[Fact] | None]:
-    """A TripRun's facts by group. None for a sub-agent that returned nothing."""
-    groups = {"holidays": run.holiday_facts}
-    for name in ("weather", "money", "guide", "places"):
-        findings = getattr(run, name)
-        groups[name] = findings.facts if findings else None
+    """A TripRun's facts by group, only for the topics its request asks about (all of them for a full
+    briefing). None for a sub-agent that returned nothing. Holidays and places share the holidays topic."""
+    topics = run.request.topics
+    groups = {}
+    if "holidays" in topics:
+        groups["holidays"] = run.holiday_facts
+    for name, topic in (("weather", "weather"), ("money", "money"), ("guide", "guide"), ("places", "holidays")):
+        if topic in topics:
+            findings = getattr(run, name)
+            groups[name] = findings.facts if findings else None
     return groups
 
 

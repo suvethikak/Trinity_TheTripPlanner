@@ -14,7 +14,7 @@ from context_panel import AgentContexts, PanelHooks, add_context_panel
 from holidays import load_holidays
 from llm import MODEL, SETTINGS
 from request_parser import needs_more, parse_trip
-from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
+from schemas import TOPICS, Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import finish_guide, guide_agent
 from subagents.money import finish_money, money_agent
 from subagents.places import places_agent
@@ -26,6 +26,15 @@ set_tracing_disabled(True)
 
 # One call per sub-agent per run. Prompts ask for restraint; code enforces it.
 MAX_SUBAGENTS = 4
+
+# The sub-agent each topic needs. Holidays come from code; Places checks the traveler's places against them.
+TOPIC_SLOTS = {"weather": "weather", "holidays": "places", "money": "money", "guide": "guide"}
+
+
+def wanted(request: TripRequest) -> list[str]:
+    """The sub-agents this request needs, in a fixed order: all four for a full briefing."""
+    slots = {TOPIC_SLOTS[t] for t in request.topics}
+    return [slot for slot in ("weather", "money", "guide", "places") if slot in slots]
 
 
 @dataclass
@@ -44,6 +53,7 @@ class TripRun:
     tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
+    notes: list[str] = field(default_factory=list)  # the Parser's notes for the reader (e.g. a default currency)
 
 
 # --- Sub-agent tools: one per sub-agent, each runs once per trip ---
@@ -58,6 +68,8 @@ async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: 
     run = ctx.context
     if slot in run.called:
         return f"{agent.name} already ran. Reply DONE."
+    if slot not in wanted(run.request):
+        return f"The traveler did not ask about this, so {agent.name} was not sent. Reply DONE."
     if len(run.called) >= MAX_SUBAGENTS:
         return "No sub-agents left. Reply DONE."
     run.called.add(slot)
@@ -135,17 +147,32 @@ def holiday_brief(holidays: list[Holiday]) -> str:
     return f"Public holidays fall in the trip on {days}. Ask Places whether each place is open on those dates."
 
 
+def _and(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + (", and " if len(names) > 2 else " and ") + names[-1]
+
+
 def lead_instructions(ctx: RunContextWrapper[TripRun], agent: Agent) -> str:
-    """Dynamic instructions: rebuilt from this run's dates and holidays every time the Lead is called."""
+    """Dynamic instructions: rebuilt from this run's scope, dates, and holidays every time the Lead is called."""
     run = ctx.context
+    slots = wanted(run.request)
+    if len(slots) == len(TOPIC_SLOTS):
+        call = ("Call weather, money, guide, and places once each, all in the same turn, so the sub-agents work\n"
+                "   in parallel.")
+    elif len(slots) == 1:
+        call = (f"The traveler asked a focused question that only {slots[0]} can answer. Call {slots[0]} once,\n"
+                "   and no other tool.")
+    else:
+        call = (f"The traveler asked a focused question that only {_and(slots)} can answer. Call each of them\n"
+                "   once, all in the same turn, so they work in parallel, and no other tool.")
+    briefs = {"weather": f"   - Weather: {weather_brief(run.request, run.today)}",
+              "places": f"   - Places: {holiday_brief(run.holidays)}"}
+    lines = "\n".join(briefs[s] for s in slots if s in briefs)
     return f"""\
 You lead a trip briefing team. You get a parsed trip request and its public holidays.
 
-1. Call weather, money, guide, and places once each, all in the same turn, so the sub-agents work
-   in parallel. Give each a short focus drawn from the traveler's request.
-   - Weather: {weather_brief(run.request, run.today)}
-   - Places: {holiday_brief(run.holidays)}
-2. When they have all returned, reply DONE and nothing else: a writer writes the briefing."""
+1. {call} Give each a short focus drawn from the traveler's request.
+{lines}
+2. When they have all returned, reply DONE and nothing else: a writer writes the answer."""
 
 
 lead = Agent(
@@ -165,33 +192,65 @@ def fanout_turns(raw_responses) -> list[list[str]]:
             for r in raw_responses]
 
 
-async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
+def focus_for(slot: str, run: TripRun) -> str:
+    """The focus code gives a sub-agent the Lead did not send: the same brief the Lead was given."""
+    if slot == "weather":
+        return weather_brief(run.request, run.today)
+    if slot == "places":
+        return holiday_brief(run.holidays)
+    return "The traveler's request"
+
+
+async def send_all(trip: TripRun, slots: list[str]) -> None:
+    """Run these sub-agents from code, all at once (the same send() the Lead's tools use)."""
+    wrapper = RunContextWrapper(context=trip)
+    await asyncio.gather(*(send(wrapper, SLOTS[slot], slot, focus_for(slot, trip)) for slot in slots))
+
+
+async def write(trip: TripRun) -> str:
+    """The Writer sees only the request and the facts, cites them by ID; code checks with one retry."""
+    briefing = await write_briefing(trip.request, groups_of(trip), trip.hooks)
+    print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
+    notes = "".join(f"_{n}_\n\n" for n in trip.notes)
+    return notes + briefing.markdown
+
+
+async def trip_briefing(form: dict, hooks: PanelHooks) -> tuple[str, TripRun | None]:
+    """The answer's markdown, and the run (kept so a short answer can grow into a full briefing)."""
     # 1. Parse: the Parser reads the request (structured output), code fills gaps or asks for more
     parsed = await parse_trip(form, hooks)
     if parsed.request is None:
-        return needs_more(parsed.problems)
-    trip = TripRun(hooks=hooks, request=parsed.request)
+        return needs_more(parsed.problems), None
+    trip = TripRun(hooks=hooks, request=parsed.request, notes=parsed.notes)
 
     # 2. Holidays: fetched in code, before the fan-out
     trip.holidays, trip.holiday_facts = await load_holidays(trip.request)
 
-    # 3. Fan out: the Lead sends all four sub-agents in one turn
+    # 3. Fan out: the Lead sends the sub-agents the request needs (all four for a full briefing) in one turn
     holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])
     prompt = f"Trip: {trip.request.model_dump_json()}\nHolidays: {holidays}"
     result = await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
     turns = [t for t in fanout_turns(result.raw_responses) if t]
-    # Code checks the fan-out: any sub-agent the Lead skipped runs now, all at once
-    skipped = [slot for slot in SLOTS if slot not in trip.called]
-    print("lead:", json.dumps({"fanout_turns": turns, "one_turn": len(turns) == 1 and not skipped,
-                               "skipped": skipped}), flush=True)
-    wrapper = RunContextWrapper(context=trip)
-    await asyncio.gather(*(send(wrapper, SLOTS[slot], slot, "The traveler's request") for slot in skipped))
+    # Code checks the fan-out: any needed sub-agent the Lead skipped runs now, all at once
+    skipped = [slot for slot in wanted(trip.request) if slot not in trip.called]
+    print("lead:", json.dumps({"scope": trip.request.scope, "topics": trip.request.topics, "fanout_turns": turns,
+                               "one_turn": len(turns) == 1 and not skipped, "skipped": skipped}), flush=True)
+    await send_all(trip, skipped)
 
-    # 4. Write: the Writer sees only the request and the facts, cites them by ID; code checks with one retry
-    briefing = await write_briefing(trip.request, groups_of(trip), hooks)
-    print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
-    notes = "".join(f"_{n}_\n\n" for n in parsed.notes)
-    return notes + briefing.markdown
+    # 4. Write: a short answer for a focused question, else the full briefing
+    return await write(trip), trip
+
+
+async def full_briefing(trip: TripRun, hooks: PanelHooks) -> str:
+    """Grow a short answer into a full briefing: run only the sub-agents that have not run yet (in
+    parallel, from code: the choice is fixed, so the Lead is not asked), keep the findings already in
+    hand, and write the full briefing."""
+    trip.hooks = hooks
+    trip.request = trip.request.model_copy(update={"scope": "full", "topics": list(TOPICS)})
+    missing = [slot for slot in wanted(trip.request) if slot not in trip.called]
+    print("full briefing:", json.dumps({"reused": sorted(trip.called), "ran": missing}), flush=True)
+    await send_all(trip, missing)
+    return await write(trip)
 
 
 # --- FastAPI App ---
@@ -200,6 +259,9 @@ HERE = Path(__file__).parent
 
 # run_id -> every agent's context, in order. In-memory, single process. The context panel reads it.
 sessions: dict[str, AgentContexts] = {}
+# run_id -> the run behind a short answer, so "Full briefing" can reuse its findings. Same process.
+trips: dict[str, TripRun] = {}
+MAX_TRIPS = 100  # keep only the newest runs' findings in memory
 
 app = FastAPI()
 add_context_panel(app, sessions)
@@ -237,14 +299,22 @@ async def run(destination: str = "", start_date: str = "", end_date: str = "", h
                 "home_currency": home_currency,
                 "request": request,
             }
-            report = await trip_briefing(form, hooks)
-            queue.put_nowait({"type": "done", "markdown": report})
+            report, trip = await trip_briefing(form, hooks)
+            scope = trip.request.scope if trip else None
+            if scope == "focused":
+                trips[run_id] = trip
+                while len(trips) > MAX_TRIPS:
+                    trips.pop(next(iter(trips)))
+            queue.put_nowait({"type": "done", "markdown": report, "scope": scope})
         except Exception as e:
             # Auth, quota, a model that won't stop: show it on the page, not as a dropped stream.
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
 
-    task = asyncio.create_task(work())
+    return stream(run_id, queue, asyncio.create_task(work()))
 
+
+def stream(run_id: str, queue: asyncio.Queue, task: asyncio.Task) -> StreamingResponse:
+    """Server-Sent Events from the queue until the run is done or fails."""
     async def events():
         try:
             yield f"data: {json.dumps({'type': 'start', 'run_id': run_id})}\n\n"
@@ -257,6 +327,24 @@ async def run(destination: str = "", start_date: str = "", end_date: str = "", h
             task.cancel()  # the page closed the stream: stop spending tokens
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.get("/full")
+async def full(run_id: str):
+    """Grow a run's short answer into a full briefing, reusing its findings. Streams like /run."""
+    queue: asyncio.Queue = asyncio.Queue()
+    trip = trips.pop(run_id, None)  # once: a second click has nothing left to add
+
+    async def work():
+        try:
+            if trip is None:
+                raise LookupError("This answer is no longer in memory (the server restarted?). Run it again.")
+            hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
+            queue.put_nowait({"type": "done", "markdown": await full_briefing(trip, hooks), "scope": "full"})
+        except Exception as e:
+            queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
+
+    return stream(run_id, queue, asyncio.create_task(work()))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+# What a request can ask about. Each topic is one sub-agent, except holidays: they come from code,
+# and the Places sub-agent checks the traveler's places against them.
+Topic = Literal["weather", "holidays", "money", "guide"]
+TOPICS: tuple[str, ...] = ("weather", "holidays", "money", "guide")
+SCOPE_HELP = ("focused: the request asks one or two specific questions and nothing more, so the answer "
+              "is short; full: anything else (help planning, a general briefing, no question at all)")
+
 
 class TripRequest(BaseModel):
     """What the Parser makes of the form and the free-text request."""
@@ -19,6 +26,11 @@ class TripRequest(BaseModel):
     places: list[str] = Field(default_factory=list, description="Specific places the traveler named")
     request_text: str = Field(description="The traveler's request, word for word")
     interests: list[str] = Field(default_factory=list, description="Interests the traveler named, e.g. 'food'")
+    # Optional, with defaults that mean a full briefing, so code that builds a TripRequest without
+    # them (Places, tests) keeps working.
+    scope: Literal["focused", "full"] = Field("full", description=SCOPE_HELP)
+    topics: list[Topic] = Field(default_factory=lambda: list(TOPICS),
+                                description="Topics to answer: all four for full, only the asked ones for focused")
 
 
 class ParsedRequest(BaseModel):
@@ -36,6 +48,9 @@ class ParsedRequest(BaseModel):
     places: list[str] = Field(default_factory=list, description="Specific places the traveler named")
     request_text: str = Field("", description="The traveler's request, word for word")
     interests: list[str] = Field(default_factory=list, description="Interests the traveler named, e.g. 'food'")
+    scope: Literal["focused", "full"] = Field("full", description=SCOPE_HELP)
+    topics: list[Topic] = Field(default_factory=list, description="For focused: the topics its questions need. "
+                                "For full: leave empty (code fills all four)")
 
 
 class Holiday(BaseModel):

@@ -19,10 +19,11 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
 
 Request flow (`trip_briefing` in app.py), streamed to the page as Server-Sent Events from `GET /run`:
-1. Parser agent: form + free text -> `TripRequest` (structured output).
+1. Parser agent: form + free text -> `TripRequest` (structured output), including `scope` and `topics`: a specific question ("Any holidays?") is "focused" on its topics (weather, holidays, money, guide); anything else is "full" with all four (`scope_of` in request_parser.py checks it).
 2. Holidays: `fetch_holidays` in holidays.py, in code, plus `holiday_facts` (H1, H2, ...).
-3. Lead agent: calls the four sub-agent tools (`weather`, `money`, `guide`, `places`) in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, and enforces one call per sub-agent (`MAX_SUBAGENTS`).
-4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings.
+3. Lead agent: calls only the sub-agent tools the topics need (`wanted()` in app.py: all four for full, Places for holidays), in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, refuses sub-agents the topics don't need, and enforces one call per sub-agent (`MAX_SUBAGENTS`). Code runs any needed sub-agent the Lead skipped.
+4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings of the asked topics (`groups_of`). Focused: a short answer with no headings; full: the sectioned briefing. Same fact-ID check either way.
+5. "Full briefing" button under a short answer: `GET /full?run_id=` (`full_briefing` in app.py) reuses the kept `TripRun` (in-memory `trips`), runs only the sub-agents that have not run, and rewrites as a full briefing.
 
 Key pieces:
 - llm.py: the one place models are set (`MODEL` for Parser/Lead/Writer, `SUBAGENT_MODEL`, `DEV_MODE` switch, shared `SETTINGS` with timeout and retries).

@@ -114,10 +114,13 @@ def test_fanout_turns_reads_each_lead_turn():
     assert app.fanout_turns(raws) == [["weather", "money", "guide", "places"], []]
 
 
-def stub_pipeline(monkeypatch, lead_calls, problems=()):
-    """Parser, Lead, sub-agents, holidays, and Writer replaced by stubs. Returns the sub-agents that ran."""
+def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=None):
+    """Parser, Lead, sub-agents, holidays, and Writer replaced by stubs. Returns the sub-agents that ran.
+    topics makes the request focused on them. The Lead stub calls its tools through send(), so the
+    code's refusals apply; written collects the groups each Writer call got."""
+    scope = {"scope": "focused", "topics": topics} if topics else {}
     request = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
-                          request_text="hi")
+                          request_text="hi", **scope)
     ran = []
 
     async def parse_trip(form, hooks):
@@ -125,9 +128,8 @@ def stub_pipeline(monkeypatch, lead_calls, problems=()):
 
     async def run(agent, prompt, context=None, hooks=None, max_turns=None):
         if agent is app.lead:
-            for slot in lead_calls:
-                context.called.add(slot)
-                ran.append(slot)
+            wrapper = app.RunContextWrapper(context=context)
+            await asyncio.gather(*(app.send(wrapper, app.SLOTS[s], s, "focus") for s in lead_calls))
             return SimpleNamespace(raw_responses=[response(*lead_calls)])
         ran.append(agent.name.lower())
         return SimpleNamespace(final_output=SimpleNamespace(model_dump_json=lambda: "{}", facts=[]))
@@ -136,19 +138,23 @@ def stub_pipeline(monkeypatch, lead_calls, problems=()):
         return [], []
 
     async def write_briefing(req, groups, hooks):
+        if written is not None:
+            written.append((req.scope, sorted(groups)))
         return SimpleNamespace(markdown="BRIEFING", first_problems=[], final_problems=[], added=[], dropped=[])
 
     monkeypatch.setattr(app, "parse_trip", parse_trip)
     monkeypatch.setattr(app.Runner, "run", run)
     monkeypatch.setattr(app, "load_holidays", load_holidays)
     monkeypatch.setattr(app, "write_briefing", write_briefing)
+    monkeypatch.setattr(app, "FINISH", {})
     return ran
 
 
 def test_one_turn_fanout_runs_nothing_extra(monkeypatch, capsys):
     ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
-    out = asyncio.run(app.trip_briefing({}, None))
+    out, trip = asyncio.run(app.trip_briefing({}, None))
     assert sorted(ran) == ["guide", "money", "places", "weather"] and out == "_note_\n\nBRIEFING"
+    assert trip.request.scope == "full"
     assert '"one_turn": true' in capsys.readouterr().out
 
 
@@ -161,5 +167,66 @@ def test_skipped_subagents_run_in_code(monkeypatch, capsys):
 
 def test_incomplete_request_never_reaches_the_lead(monkeypatch):
     ran = stub_pipeline(monkeypatch, ["weather"], problems=["When is the trip? Give a start and an end date."])
-    out = asyncio.run(app.trip_briefing({}, None))
-    assert ran == [] and out.startswith("## I need a bit more")
+    out, trip = asyncio.run(app.trip_briefing({}, None))
+    assert ran == [] and out.startswith("## I need a bit more") and trip is None
+
+
+# --- Focused questions: scope and topics ---
+
+def scoped(scope, topics, request="Any holidays?"):
+    return finalize(ParsedRequest(**KYOTO, scope=scope, topics=topics), form(request=request), TODAY).request
+
+
+def test_focused_question_keeps_its_topics_in_order():
+    req = scoped("focused", ["money", "weather"], "Will it rain and do I need cash?")
+    assert (req.scope, req.topics) == ("focused", ["weather", "money"])
+
+
+def test_full_or_empty_scope_means_every_topic():
+    assert (scoped("full", []).scope, scoped("full", []).topics) == ("full", ["weather", "holidays", "money", "guide"])
+    assert scoped("focused", []).scope == "full"  # focused on nothing: brief everything
+    assert scoped("focused", ["weather", "holidays", "money", "guide"]).scope == "full"
+    assert scoped("focused", ["holidays"], request="").scope == "full"  # no question to focus on
+
+
+def test_trip_request_defaults_to_a_full_briefing():
+    req = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
+                      request_text="hi")
+    assert req.scope == "full" and app.wanted(req) == ["weather", "money", "guide", "places"]
+
+
+def test_holidays_topic_sends_places():
+    assert app.wanted(scoped("focused", ["holidays"])) == ["places"]
+    assert app.wanted(scoped("focused", ["guide", "weather"])) == ["weather", "guide"]
+
+
+def test_focused_run_sends_only_the_needed_subagents(monkeypatch, capsys):
+    written = []
+    ran = stub_pipeline(monkeypatch, ["places"], topics=["holidays"], written=written)
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    assert ran == ["places"] and trip.called == {"places"}
+    assert written == [("focused", ["holidays", "places"])]  # the Writer sees only what was asked
+    assert '"skipped": []' in capsys.readouterr().out
+
+
+def test_code_refuses_a_subagent_the_question_does_not_need(monkeypatch):
+    ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"], topics=["weather"])
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    assert ran == ["weather"] and trip.called == {"weather"}
+
+
+def test_catch_up_runs_only_the_chosen_topics(monkeypatch, capsys):
+    ran = stub_pipeline(monkeypatch, ["weather"], topics=["weather", "money"])
+    asyncio.run(app.trip_briefing({}, None))
+    assert sorted(ran) == ["money", "weather"]
+    assert '"skipped": ["money"]' in capsys.readouterr().out
+
+
+def test_full_briefing_reuses_findings_and_runs_only_the_rest(monkeypatch):
+    written = []
+    ran = stub_pipeline(monkeypatch, ["places"], topics=["holidays"], written=written)
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    asyncio.run(app.full_briefing(trip, None))
+    assert ran == ["places", "weather", "money", "guide"]  # Places ran once, in the short answer
+    assert trip.request.scope == "full" and trip.called == {"weather", "money", "guide", "places"}
+    assert written[-1] == ("full", ["guide", "holidays", "money", "places", "weather"])

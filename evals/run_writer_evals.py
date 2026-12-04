@@ -7,7 +7,10 @@ Checks: the Writer's draft passes the code checks within its one retry (no unkno
 every weather, holiday, and places fact, M1, and G1 used, no typed number
 that its cited facts don't hold); the briefing starts with a section, not a summary; no section
 twice; no raw ID or brace in what the traveler sees; a Sources list with every cited source; and
-the case's expected words appear."""
+the case's expected words appear. A short-answer case (a focused question) instead has no headings
+at all and stays under SHORT_WORDS words.
+
+    uv run python evals/run_writer_evals.py --match "Short answer"   # only the short answers"""
 
 import argparse
 import asyncio
@@ -28,19 +31,28 @@ from evals.record import guarded, save  # noqa: E402
 
 set_tracing_disabled(True)
 
+SHORT_WORDS = 120  # a short answer's body, Sources list not counted
+
 
 def check(case: dict, out: Briefing, groups: dict) -> list[str]:
     """Every failed check, as a sentence. Empty means the case passed."""
     fails = [f"still failing after the retry: {p}" for p in out.final_problems]
     if out.added:
         fails.append(f"code had to add facts the Writer left out: {out.added}")
-    first = next(l for l in out.markdown.split("\n") if l.strip())
-    if not first.startswith("## "):
-        fails.append(f"starts with a summary instead of a section: {first[:80]}")
-    headings = re.findall(r"^## (.+)$", out.markdown, re.M)
-    if len(headings) != len(set(headings)):
-        fails.append(f"a section appears twice: {headings}")
     body = out.markdown.split("## Sources")[0]
+    if case["expect"].get("short"):
+        if re.search(r"^#", body, re.M):
+            fails.append("a short answer has a heading")
+        words = len(re.sub(r"\[\d+\]", "", body).split())
+        if words > SHORT_WORDS:
+            fails.append(f"a short answer runs {words} words (limit {SHORT_WORDS})")
+    else:
+        first = next(l for l in out.markdown.split("\n") if l.strip())
+        if not first.startswith("## "):
+            fails.append(f"starts with a summary instead of a section: {first[:80]}")
+        headings = re.findall(r"^## (.+)$", out.markdown, re.M)
+        if len(headings) != len(set(headings)):
+            fails.append(f"a section appears twice: {headings}")
     if re.search(r"\{|\[[A-Z]\d+", body):
         fails.append("a raw fact ID or brace reaches the traveler")
     book = fact_book(groups)
@@ -66,9 +78,11 @@ async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
     parser.add_argument("--show", action="store_true", help="Print each briefing")
+    parser.add_argument("--match", default="", help="Only cases whose name contains this text")
     parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
-    cases = json.loads((Path(__file__).parent / "writer_cases.json").read_text())[: args.limit]
+    cases = json.loads((Path(__file__).parent / "writer_cases.json").read_text())
+    cases = [c for c in cases if args.match in c["name"]][: args.limit]
     passed = retried = 0
     for case in cases:
         fails, out = await guarded(run_case(case))

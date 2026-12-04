@@ -107,5 +107,36 @@
       "places": null
     },
     "expect": {"mentions": ["No findings came back for: places, guide"]}
+  },
+  {
+    "name": "Short answer: a holiday question gets the holidays and closures, no headings",
+    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-14", "end_date": "2026-12-27", "home_currency": "USD", "local_currency": "EUR", "request_text": "Any holidays?", "scope": "focused", "topics": ["holidays"]},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "2026-12-25 is Christmas Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"},
+        {"id": "H2", "text": "2026-12-26 is St. Stephen's Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "places": [
+        {"id": "P1", "text": "Deutsches Museum is closed on 2026-12-25 (opening_hours: Mo-Su 09:00-17:00; PH off).", "source": "OpenStreetMap"},
+        {"id": "P2", "text": "Deutsches Museum's hours on 2026-12-26 are unknown: OpenStreetMap lists no public holiday hours for that day.", "source": "OpenStreetMap"}
+      ]
+    },
+    "expect": {"mentions": ["Christmas", "Deutsches Museum"], "short": true}
+  },
+  {
+    "name": "Short answer: rain and cash, two topics, no headings",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "start_date": "2026-12-08", "end_date": "2026-12-11", "home_currency": "USD", "local_currency": "JPY", "request_text": "Will it rain and do I need cash?", "scope": "focused", "topics": ["weather", "money"]},
+    "groups": {
+      "weather": [
+        {"id": "W1", "text": "From 2026-12-08 to 2026-12-11 the forecast is highs of 9.7 to 12.3°C, lows of 1.2 to 4.0°C, and 0.8 mm of precipitation in total.", "source": "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "1 USD = 151.42 JPY on 2026-12-02; the rate fell 2.3% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "Wikivoyage's Japan article has no Buy > Money section, so this advice comes from its Cash and ATMs sections.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Cash is still widely used, and 7-Eleven ATMs accept foreign cards.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M4", "text": "Tipping is not customary and can cause confusion.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ]
+    },
+    "expect": {"mentions": ["cash"], "short": true}
   }
 ]

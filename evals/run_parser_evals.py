@@ -4,7 +4,10 @@ call per case (4 in all) plus an Open-Meteo geocoding call; the Lead and sub-age
     uv run python evals/run_parser_evals.py --limit 4 [--save]
 
 Checks dates read from free text, that missing dates and unknown cities stop the run with a
-question, and that a home currency implied by the request is used without a default note."""
+question, that a home currency implied by the request is used without a default note, and the
+answer's scope: a specific question is focused on its topics, anything else gets the full briefing.
+
+    uv run python evals/run_parser_evals.py --match Scope   # only the scope cases (4 Parser calls)"""
 
 import argparse
 import asyncio
@@ -32,8 +35,8 @@ def check(expect: dict, out) -> list[str]:
         return fails
     if req is None:
         return [f"expected a request, got problems {out.problems}"]
-    for key in ("start_date", "end_date", "country_code", "local_currency", "home_currency"):
-        if key in expect and str(getattr(req, key)) != expect[key]:
+    for key in ("start_date", "end_date", "country_code", "local_currency", "home_currency", "scope", "topics"):
+        if key in expect and str(getattr(req, key)) != str(expect[key]):
             fails.append(f"{key}: expected {expect[key]}, got {getattr(req, key)}")
     if expect.get("no_notes") and out.notes:
         fails.append(f"expected no notes, got {out.notes}")
@@ -43,9 +46,11 @@ def check(expect: dict, out) -> list[str]:
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--match", default="", help="Only cases whose name contains this text")
     parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
-    cases = json.loads((Path(__file__).parent / "parser_cases.json").read_text())[: args.limit]
+    cases = json.loads((Path(__file__).parent / "parser_cases.json").read_text())
+    cases = [c for c in cases if args.match in c["name"]][: args.limit]
     passed = 0
     for case in cases:
         form = {k: (date.fromisoformat(v) if k.endswith("_date") and v else v) for k, v in case["form"].items()}
@@ -56,7 +61,9 @@ async def main():
         fails, out = await guarded(run())
         passed += not fails
         if args.save:
-            save("parser", case["name"], fails, notes=out.notes if out else [], problems=out.problems if out else [])
+            req = out.request if out else None
+            save("parser", case["name"], fails, notes=out.notes if out else [], problems=out.problems if out else [],
+                 scope=req.scope if req else None, topics=req.topics if req else None)
         print(f"{'PASS' if not fails else 'FAIL'}  {case['name']}")
         for f in fails:
             print(f"      - {f}")

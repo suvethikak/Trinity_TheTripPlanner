@@ -118,6 +118,12 @@
             .empty {
                 color: #999;
             }
+            #more {
+                margin-top: 1rem;
+            }
+            #more[hidden] {
+                display: none;
+            }
         </style>
     </head>
     <body>
@@ -156,6 +162,7 @@
             <section>
                 <h2>Output</h2>
                 <div id="output" class="empty">The briefing's markdown appears here.</div>
+                <button id="more" type="button" hidden>Full briefing</button>
             </section>
         </main>
 
@@ -194,6 +201,40 @@
                 source.close();
             }
 
+            // Stream one run's events. A short answer to a focused question gets a "Full briefing" button.
+            function listen(url) {
+                $("more").hidden = true;
+                $("status").textContent = "running";
+                $("run").disabled = true;
+                source = new EventSource(url);
+                source.onmessage = (msg) => {
+                    const event = JSON.parse(msg.data);
+                    if (event.type === "start") runId = event.run_id;
+                    else if (event.type === "context") showContext(runId);
+                    else if (event.type === "activity") addActivity(event.agent, event.text);
+                    else if (event.type === "done") {
+                        showOutput(event.markdown);
+                        $("more").hidden = event.scope !== "focused";
+                        finish("done");
+                    } else if (event.type === "error") {
+                        addActivity("", event.message, "error");
+                        finish("failed");
+                    }
+                };
+                source.onerror = () => {
+                    addActivity("", "Lost the connection to the server.", "error");
+                    finish("failed");
+                };
+            }
+
+            // Grow the short answer: only the sub-agents that have not run yet go out, then the Writer
+            // writes the full briefing from every finding.
+            $("more").addEventListener("click", () => {
+                if (source) source.close();
+                addActivity("", "Full briefing: sending the sub-agents that have not run yet.");
+                listen("/full?" + new URLSearchParams({ run_id: runId }));
+            });
+
             $("task").addEventListener("submit", (e) => {
                 e.preventDefault();
                 if (source) source.close();
@@ -208,28 +249,8 @@
                 $("activity").replaceChildren();
                 $("output").className = "empty";
                 $("output").textContent = "The briefing's markdown appears here.";
-                $("status").textContent = "running";
-                $("run").disabled = true;
                 resetContext();
-
-                source = new EventSource("/run?" + params);
-                source.onmessage = (msg) => {
-                    const event = JSON.parse(msg.data);
-                    if (event.type === "start") runId = event.run_id;
-                    else if (event.type === "context") showContext(runId);
-                    else if (event.type === "activity") addActivity(event.agent, event.text);
-                    else if (event.type === "done") {
-                        showOutput(event.markdown);
-                        finish("done");
-                    } else if (event.type === "error") {
-                        addActivity("", event.message, "error");
-                        finish("failed");
-                    }
-                };
-                source.onerror = () => {
-                    addActivity("", "Lost the connection to the server.", "error");
-                    finish("failed");
-                };
+                listen("/run?" + params);
             });
         </script>
     </body>

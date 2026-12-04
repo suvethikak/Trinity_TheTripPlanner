@@ -164,3 +164,48 @@ def test_g1_and_one_more_guide_fact_are_required():
 
 def test_html_entities_are_unescaped():
     assert writer.normalize("St. Stephen&#39;s Day {H2}.") == "St. Stephen's Day {H2}."
+
+
+# --- Focused questions: a short answer, no headings, facts only from the topics asked ---
+
+SHORT = REQ.model_copy(update={"scope": "focused", "topics": ["holidays"], "request_text": "Any holidays?"})
+HOLIDAY_GROUPS = {"holidays": GROUPS["holidays"], "places": GROUPS["places"]}
+ANSWER = ("Yes: 2026-12-25 is Christmas Day {H1}. The Deutsches Museum is closed that day {P1}.")
+
+
+def test_writer_instructions_follow_the_scope():
+    assert writer.writer.instructions is writer.writer_instructions
+    short = writer.writer_instructions(SimpleNamespace(context=SHORT), writer.writer)
+    full = writer.writer_instructions(SimpleNamespace(context=REQ), writer.writer)
+    assert "No headings" in short and "## Weather" not in short and "## Weather" in full
+
+
+def test_short_answer_needs_only_the_facts_of_its_topics():
+    book = writer.fact_book(HOLIDAY_GROUPS)
+    assert writer.check(ANSWER, book, SHORT) == []  # no M1 or G1 needed: Money and Guide did not run
+    assert any("H1 is missing" in p for p in writer.check("Yes, one {P1}.", book, SHORT))
+
+
+def test_short_answer_has_no_headings():
+    book = writer.fact_book(HOLIDAY_GROUPS)
+    problems = writer.check("## Holidays and your places\n\n" + ANSWER, book, SHORT)
+    assert any("Remove the heading" in p for p in problems)
+    out = writer.Briefing(markdown="")
+    fixed = writer.repair("## Holidays\n\nIt is Christmas Day {H1}.", book, SHORT, out)
+    assert "#" not in fixed and out.added == ["P1"] and fixed.endswith("{P1}.")
+
+
+def test_prompt_and_render_leave_out_topics_not_asked():
+    prompt = writer.writer_prompt(SHORT, HOLIDAY_GROUPS)
+    assert "Weather" not in prompt and "Money" not in prompt and "H1:" in prompt
+    md = writer.render(ANSWER, writer.fact_book(HOLIDAY_GROUPS), HOLIDAY_GROUPS)
+    assert "No findings came back" not in md and "Christmas Day [1]" in md
+
+
+def test_groups_of_follows_the_topics():
+    find = lambda *ids: SimpleNamespace(facts=[Fact(id=i, text="t", source="s") for i in ids])
+    run = SimpleNamespace(request=SHORT, holiday_facts=GROUPS["holidays"], weather=find("W1"), money=None,
+                          guide=None, places=find("P1"))
+    assert sorted(writer.groups_of(run)) == ["holidays", "places"]
+    run.request = REQ
+    assert writer.groups_of(run)["money"] is None and sorted(writer.groups_of(run)) == sorted(writer.PARTS)
