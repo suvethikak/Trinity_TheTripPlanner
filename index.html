@@ -4,7 +4,7 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Trinity the Trip Planner</title>
-        <!-- Chart.js, pinned: both charts. The hash makes the browser refuse a changed file. -->
+        <!-- Chart.js, pinned: the money trend chart. The hash makes the browser refuse a changed file. -->
         <script
             src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"
             integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ"
@@ -748,58 +748,8 @@
                     );
                 }
                 box.appendChild(cards);
-                // The chart only when at least one day is a real forecast; all-typical trips keep the cards
-                if (w.days.some((d) => d.mode === "forecast") && w.days.length > 1) box.appendChild(tempChart(w.days));
                 if (w.packing) box.appendChild(el("p", "hint", `<b>Packing:</b> ${esc(w.packing)}`));
                 return box;
-            }
-
-            function tempChart(days) {
-                const wrap = el("div");
-                const holder = el("div", "chart");
-                const canvas = el("canvas");
-                canvas.setAttribute("role", "img");
-                canvas.setAttribute("aria-label", "Daily high and low temperatures across the trip");
-                holder.appendChild(canvas);
-                wrap.appendChild(holder);
-                const mixed = days.some((d) => d.mode === "historical");
-                if (mixed) wrap.appendChild(el("p", "chart-note", "Solid: forecast. Dashed: historical averages for these dates in past years."));
-                // Screen readers: what the picture adds (range, warmest and coldest days, trend)
-                const hi = days.reduce((a, d) => (d.high > a.high ? d : a));
-                const lo = days.reduce((a, d) => (d.low < a.low ? d : a));
-                const diff = days[days.length - 1].high - days[0].high;
-                const trend = Math.abs(diff) < 2 ? "stay about level" : diff > 0 ? "warm up" : "cool down";
-                wrap.appendChild(
-                    el("p", "sr-only", `Temperature chart: the warmest high is ${deg(hi.high)}${state.unit} on ${fmtDay(hi.date)}, the coldest low ${deg(lo.low)}${state.unit} on ${fmtDay(lo.date)}; highs ${trend} over the trip.`),
-                );
-                if (!window.Chart) return wrap;
-                const historical = (i) => days[i]?.mode === "historical";
-                const dash = (ctx) => (historical(ctx.p0DataIndex) || historical(ctx.p1DataIndex) ? [6, 4] : undefined);
-                const line = (label, key, color) => ({
-                    label,
-                    data: days.map((d) => Math.round(toUnit(d[key]) * 10) / 10),
-                    borderColor: color,
-                    backgroundColor: color,
-                    pointRadius: 3,
-                    tension: 0.25,
-                    segment: { borderDash: dash },
-                });
-                charts.push(
-                    new Chart(canvas, {
-                        type: "line",
-                        data: {
-                            labels: days.map((d) => fmtDay(d.date, { month: "short", day: "numeric" })),
-                            datasets: [line("High", "high", "#dc2626"), line("Low", "low", "#2563eb")],
-                        },
-                        options: {
-                            maintainAspectRatio: false,
-                            animation: false,
-                            scales: { y: { title: { display: true, text: `°${state.unit}` } } },
-                            plugins: { legend: { position: "bottom", labels: { boxHeight: 2 } } },
-                        },
-                    }),
-                );
-                return wrap;
             }
 
             // --- Money ---
