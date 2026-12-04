@@ -27,7 +27,8 @@ def test_rate_and_trend(monkeypatch):
     r = run(money.fetch_rate("usd", "jpy", TODAY))
     assert r["available"] and r["rate"] == 165.0 and r["date"] == "2026-12-03"
     assert r["trend"] == {"from_date": "2026-09-04", "from_rate": 150.0, "change_percent": 10.0,
-                          "low": 145.0, "high": 165.0}
+                          "low": 145.0, "high": 165.0,
+                          "series": [["2026-09-04", 150.0], ["2026-10-01", 145.0], ["2026-12-03", 165.0]]}
 
 def test_rate_asks_for_90_days_from_home_currency(monkeypatch):
     seen = {}
@@ -143,3 +144,25 @@ def test_cards_outside_money_are_added_without_shopping_or_repeats(monkeypatch):
     assert list(r["sections"]) == ["Buy > Money", "Buy > Credit and debit cards", "Buy > Tipping"]
     assert r["sections"]["Buy > Credit and debit cards"] == "Visa works."
     assert "Markets." not in str(r["sections"]) and "Haggle." not in str(r["sections"])
+
+
+def test_model_does_not_see_the_series_and_finish_fills_the_numbers():
+    from schemas import Fact
+
+    data = {"rate": {"available": True, "base": "USD", "quote": "JPY", "rate": 165.0, "date": "2026-12-03",
+                     "trend": {"from_date": "2026-09-04", "from_rate": 150.0, "change_percent": 10.0, "low": 145.0,
+                               "high": 165.0, "series": [["2026-09-04", 150.0], ["2026-12-03", 165.0]]}},
+            "money_advice": {}}
+    assert "series" not in money.for_model(data)["rate"]["trend"] and "series" in data["rate"]["trend"]
+    answer = money.MoneyAnswer(facts=[Fact(id="M1", text="1 USD = 165 JPY.", source="F", topic="rate"),
+                                      Fact(id="M2", text="Tip nobody.", source="W", topic="Tipping advice")])
+    out = money.finish_money(answer, data)
+    assert (out.rate, str(out.rate_date), out.base, out.quote) == (165.0, "2026-12-03", "USD", "JPY")
+    assert [(p.rate) for p in out.trend.series] == [150.0, 165.0] and out.trend.low == 145.0
+    assert [f.topic for f in out.facts] == ["rate", "other"]
+
+
+def test_finish_without_a_rate():
+    data = {"rate": {"available": False, "base": "USD", "quote": "PEN", "note": "none"}, "money_advice": {}}
+    out = money.finish_money(money.MoneyAnswer(facts=[]), data)
+    assert out.rate is None and out.rate_date is None and out.trend is None and out.quote == "PEN"

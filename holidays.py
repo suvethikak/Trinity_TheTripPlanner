@@ -116,4 +116,8 @@ async def load_holidays(request: TripRequest) -> tuple[list[Holiday], list[Fact]
             region = await lookup_region(request.destination, request.country_code)
         except Exception:  # noqa: BLE001 - any lookup failure keeps the codes-only wording
             region = None
+    if region:  # for the page's calendar: does each regional holiday reach the destination?
+        holidays = [h.model_copy(update={"destination_region": region["name"],
+                                         "reaches_destination": any(c in h.regions for c in region["codes"])})
+                    if h.scope == "regional" else h for h in holidays]
     return holidays, holiday_facts(holidays, request, region=region)

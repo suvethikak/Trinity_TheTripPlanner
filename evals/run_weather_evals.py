@@ -25,7 +25,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import TripRequest, WeatherFindings  # noqa: E402
 import subagents.weather as weather_module  # noqa: E402
-from subagents.weather import weather_agent  # noqa: E402
+from subagents.weather import finish_weather, weather_agent  # noqa: E402
 
 from evals.record import LAST, capture, guarded, save  # noqa: E402
 
@@ -59,6 +59,10 @@ def check(case: dict, out: WeatherFindings, data: dict) -> list[str]:
     got = [d.model_dump(mode="json") for d in out.days]
     if got != want:
         fails.append(f"days differ from the tool's data: got {got}, tool gave {want}")
+    # For the page's day cards: every day has an icon code and a chance of rain
+    blank = [d.date.isoformat() for d in out.days if d.weather_code is None or d.rain_chance is None]
+    if blank:
+        fails.append(f"days without a weather code or rain chance: {blank}")
     ids = [f.id for f in out.facts]
     if ids != [f"W{i}" for i in range(1, len(ids) + 1)] or not 1 <= len(ids) <= 4:
         fails.append(f"fact ids should be W1..Wn with up to 4 facts, got {ids}")
@@ -91,7 +95,8 @@ async def run_case(case: dict) -> tuple[list[str], WeatherFindings | None]:
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     data = seen["result"]
-    return check(case, result.final_output, data), result.final_output
+    out = finish_weather(result.final_output, data)  # what the app stores: the days come from the tool
+    return check(case, out, data), out
 
 
 async def main():

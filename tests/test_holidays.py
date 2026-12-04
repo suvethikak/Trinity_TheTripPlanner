@@ -178,3 +178,11 @@ def test_lookups_are_spaced_by_the_policy_gap(monkeypatch):
 
     run(two())
     assert len(sleeps) == 1 and 1.0 < sleeps[0] <= 1.1
+
+
+def test_regional_holiday_fields_for_the_page(monkeypatch):
+    get_json, _ = nager({2027: Y2027}, BAVARIA)
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    hols, _ = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
+    assert [(h.name, h.destination_region, h.reaches_destination) for h in hols] == [
+        ("New Year's Day", None, None), ("Epiphany", "Bavaria", True)]

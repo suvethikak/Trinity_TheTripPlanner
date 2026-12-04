@@ -13,7 +13,7 @@ import re
 from agents import Agent, RunContextWrapper, function_tool
 
 from http_cache import NotFound, Unavailable
-from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call, keep_tool_data
 from schemas import Fact, GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
 
@@ -122,7 +122,7 @@ async def get_guide_sections(ctx: RunContextWrapper) -> str:
     if not first_call(ctx, "get_guide_sections"):
         return REPEAT_CALL
     data = await gather_guide(ctx.context.request)
-    ctx.context.guide_data = data  # finish_guide adds its notes after the agent answers
+    keep_tool_data(ctx, "guide", data)  # finish_guide adds its notes after the agent answers
     # Real characters, not \u00e9 escapes: given escapes, the model wrote HTML entities (Sacr&#233;-C&#339;ur).
     return json.dumps(data, ensure_ascii=False)
 
@@ -142,6 +142,12 @@ def _note_source(data: dict) -> str:
     city = data.get("destination_article")
     other = [s for s in sources if not city or f"/wiki/{city.replace(' ', '_')}#" not in s]
     return (other or sources or [f"Wikivoyage ({LICENSE})"])[0]
+
+
+def section_of(data: dict, fact: Fact) -> str | None:
+    """The Wikivoyage section a fact cites (Get around, Eat, Stay safe, Respect), for the page's
+    tip cards; None if its source is none of the tool's sections."""
+    return next((h for h, s in data.get("sections", {}).items() if s["source"] == fact.source), None)
 
 
 def country_tag(data: dict, fact: Fact) -> str:
@@ -167,10 +173,13 @@ def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
     if data.get("notes") or data.get("from_country"):
         facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
     facts = facts[:MAX_FACTS]
-    facts = [f.model_copy(update={"text": html.unescape(f.text) + country_tag(data, f)}) for f in facts]
+    facts = [f.model_copy(update={"text": html.unescape(f.text) + country_tag(data, f), "topic": section_of(data, f),
+                                  "country_wide": bool(country_tag(data, f)) or data.get("destination_article") is None})
+             for f in facts]
     notes = data.get("notes") or []
     if notes:
-        facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data)))
+        facts.insert(0, Fact(id="G1", text=" ".join(notes), source=_note_source(data), topic="note",
+                             country_wide=data.get("destination_article") is None))
     return GuideFindings(facts=[f.model_copy(update={"id": f"G{i}"}) for i, f in enumerate(facts, 1)])
 
 

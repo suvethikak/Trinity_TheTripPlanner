@@ -28,6 +28,14 @@ def check(case: dict, holidays, facts) -> list[str]:
     ids = [f.id for f in facts]
     if ids != [f"H{i}" for i in range(1, max(len(holidays), 1) + 1)]:
         fails.append(f"fact ids should be H1..H{max(len(holidays), 1)}, got {ids}")
+    # For the page's calendar: each regional holiday knows whether it reaches the destination
+    for h in holidays:
+        if h.scope == "regional" and h.reaches_destination is None:
+            fails.append(f"{h.name} has no reaches_destination")
+    if "region" in case and holidays:
+        got_region = next(([h.destination_region, h.reaches_destination] for h in holidays if h.scope == "regional"), None)
+        if got_region != case["region"]:
+            fails.append(f"expected the destination's region {case['region']}, got {got_region}")
     if not holidays and facts and "no public holidays" not in facts[0].text:
         fails.append(f"H1 should say there are no public holidays: {facts[0].text}")
     return fails

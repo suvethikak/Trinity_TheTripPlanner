@@ -42,3 +42,13 @@ def first_call(ctx, tool: str) -> bool:
         setattr(ctx.context, "tool_calls", calls)
     calls[tool] = calls.get(tool, 0) + 1
     return calls[tool] == 1
+
+
+def keep_tool_data(ctx, slot: str, data: dict) -> None:
+    """Keep a sub-agent tool's full data on the run (ctx.context.tool_data[slot]), for the code that
+    fills its findings' raw fields after the model answers (finish_weather, finish_money, finish_guide)."""
+    store = getattr(ctx.context, "tool_data", None)
+    if store is None:
+        store = {}
+        setattr(ctx.context, "tool_data", store)
+    store[slot] = data

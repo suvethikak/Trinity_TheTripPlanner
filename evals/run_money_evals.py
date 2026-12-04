@@ -23,7 +23,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import MoneyFindings, TripRequest  # noqa: E402
 import subagents.money as money_module  # noqa: E402
-from subagents.money import money_agent  # noqa: E402
+from subagents.money import finish_money, money_agent  # noqa: E402
 
 from evals.record import LAST, capture, guarded, save  # noqa: E402
 
@@ -66,6 +66,16 @@ def check(case: dict, out: MoneyFindings, rate: dict, advice: dict) -> list[str]
     for word in expect["mentions"]:
         if word not in text:
             fails.append(f"no fact mentions '{word}'")
+    # For the page's converter, sparkline, and tiles
+    t = case["trip"]
+    if (out.base, out.quote) != (t["home_currency"], t["local_currency"]):
+        fails.append(f"currencies {out.base}/{out.quote}, expected {t['home_currency']}/{t['local_currency']}")
+    if rate["available"] and (not out.trend or not out.trend.series or out.trend.series[-1].rate != out.rate):
+        fails.append("the 90-day series is missing or does not end at the rate")
+    if out.facts and out.facts[0].topic != "rate":
+        fails.append(f"M1's topic should be rate, got {out.facts[0].topic}")
+    if "tip" in expect["mentions"] and not any(f.topic == "tipping" for f in out.facts):
+        fails.append("no fact has the topic tipping")
     return fails
 
 
@@ -83,7 +93,8 @@ async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
     if "result" not in seen:
         return ["the agent never called its tool"], result.final_output
     rate, advice = seen["result"]["rate"], seen["result"]["money_advice"]
-    return check(case, result.final_output, rate, advice), result.final_output
+    out = finish_money(result.final_output, seen["result"])  # what the app stores
+    return check(case, out, rate, advice), out
 
 
 async def main():

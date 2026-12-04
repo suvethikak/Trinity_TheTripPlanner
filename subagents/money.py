@@ -1,15 +1,17 @@
 """Money sub-agent: exchange rate and 90-day trend (Frankfurter, from the traveler's home currency),
 plus cash, cards, and tipping from the country's Wikivoyage "Buy" section. Missing data is reported
-as missing, never filled in."""
+as missing, never filled in. The model writes the facts (each with a topic for the page's tiles);
+code fills the rate, currencies, and 90-day series (finish_money)."""
 
 import json
 from datetime import date, timedelta
 
 from agents import Agent, RunContextWrapper, function_tool
+from pydantic import BaseModel
 
 from http_cache import NotFound, Unavailable, get_json
-from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
-from schemas import MoneyFindings, TripRequest
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call, keep_tool_data
+from schemas import Fact, MoneyFindings, RatePoint, RateTrend, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section, find_subsections
 
 FRANKFURTER = "https://api.frankfurter.dev/v1"
@@ -54,6 +56,7 @@ async def fetch_rate(home: str, local: str, today: date | None = None) -> dict:
             "change_percent": round((last - first) / first * 100, 2),
             "low": min(values),
             "high": max(values),
+            "series": [[day, v] for day, v in series],  # for the page's sparkline: kept from the model
         },
         "source": FRANKFURTER_SOURCE,
     }
@@ -104,7 +107,45 @@ async def get_money_info(ctx: RunContextWrapper) -> str:
     country's Wikivoyage advice on cash, cards, and tipping."""
     if not first_call(ctx, "get_money_info"):
         return REPEAT_CALL
-    return json.dumps(await gather_money(ctx.context.request), ensure_ascii=False)  # real characters, not \u escapes
+    data = await gather_money(ctx.context.request)
+    keep_tool_data(ctx, "money", data)
+    return json.dumps(for_model(data), ensure_ascii=False)  # real characters, not \u escapes
+
+
+def for_model(data: dict) -> dict:
+    """The tool's data without the 90-day series: ~60 numbers the model doesn't need."""
+    if not isinstance(data.get("rate"), dict):
+        return data
+    rate = dict(data["rate"])
+    if "trend" in rate:
+        rate["trend"] = {k: v for k, v in rate["trend"].items() if k != "series"}
+    return {**data, "rate": rate}
+
+
+class MoneyAnswer(BaseModel):
+    """What the model returns: only the facts. finish_money adds the numbers from the tool's data."""
+
+    facts: list[Fact]
+
+
+TOPICS = ("rate", "cash", "cards", "tipping", "other")
+
+
+def finish_money(answer: MoneyAnswer, data: dict | None) -> MoneyFindings:
+    """The findings the run keeps: the model's facts (a topic outside TOPICS becomes "other"), and the
+    rate, its date, the currencies, and the 90-day trend exactly as Frankfurter gave them."""
+    rate = (data or {}).get("rate") or {}
+    facts = [f.model_copy(update={"topic": f.topic if f.topic in TOPICS else "other"}) for f in answer.facts]
+    trend = rate.get("trend")
+    return MoneyFindings(
+        rate=rate.get("rate") if rate.get("available") else None,
+        rate_date=rate.get("date") if rate.get("available") else None,
+        facts=facts,
+        base=rate.get("base"),
+        quote=rate.get("quote"),
+        trend=RateTrend(**{k: v for k, v in trend.items() if k != "series"},
+                        series=[RatePoint(date=d, rate=v) for d, v in trend["series"]]) if trend else None,
+    )
 
 
 # 3 to 6 facts: a judgment call to keep the briefing short, raised from 5 after a Japan eval run
@@ -114,9 +155,8 @@ money_agent = Agent(
     instructions="""\
 You report on money for a trip. Call get_money_info once.
 
-Return the rate and its date exactly as the tool gives them; if the rate is not available, return
-null for both. Then add 3 to 6 facts, never more than 6, with ids M1, M2, ..., each citing the
-source the tool named:
+Return 3 to 6 facts, never more than 6, with ids M1, M2, ..., each citing the source the tool
+named, and each with a topic: rate, cash, cards, tipping, or other (M1's topic is rate).
 1. The rate (1 home currency = rate local currency, with its date) and its 90-day trend, or that
    no rate is available.
 2. Cash, cards, and tipping, from the Wikivoyage sections.
@@ -125,5 +165,5 @@ that note in a fact. State only facts in the tool's data; never add any from gen
     model=SUBAGENT_MODEL,
     model_settings=SETTINGS,
     tools=[get_money_info],
-    output_type=MoneyFindings,
+    output_type=MoneyAnswer,
 )

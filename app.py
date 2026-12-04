@@ -16,9 +16,9 @@ from llm import MODEL, SETTINGS
 from request_parser import needs_more, parse_trip
 from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import finish_guide, guide_agent
-from subagents.money import money_agent
+from subagents.money import finish_money, money_agent
 from subagents.places import places_agent
-from subagents.weather import weather_agent, weather_mode
+from subagents.weather import finish_weather, weather_agent, weather_mode
 from writer import groups_of, log_line, write_briefing
 
 # Traces upload to OpenAI by default, which needs an OpenAI key. We're on Gemini.
@@ -40,13 +40,17 @@ class TripRun:
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
-    guide_data: dict | None = None  # what the Guide's tool returned, for finish_guide
+    tool_data: dict[str, dict] = field(default_factory=dict)  # each sub-agent tool's full data, see llm.keep_tool_data
     tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
 
 
 # --- Sub-agent tools: one per sub-agent, each runs once per trip ---
+
+
+# Code that fills each sub-agent's raw fields (days, rate series, sections) from its tool's data.
+FINISH = {"weather": finish_weather, "money": finish_money, "guide": finish_guide}
 
 
 async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: str) -> str:
@@ -60,8 +64,8 @@ async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: 
     prompt = f"Trip: {run.request.model_dump_json()}\nFocus: {focus}"
     result = await Runner.run(agent, prompt, context=run, hooks=run.hooks, max_turns=6)
     findings = result.final_output
-    if slot == "guide":
-        findings = finish_guide(findings, run.guide_data)
+    if slot in FINISH:  # code fills the raw fields from the tool's data
+        findings = FINISH[slot](findings, run.tool_data.get(slot))
     setattr(run, slot, findings)
     return findings.model_dump_json()
 

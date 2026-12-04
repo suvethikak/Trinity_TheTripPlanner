@@ -73,6 +73,16 @@ def check(case: dict, out: GuideFindings, data: dict) -> list[str]:
     fallback = bool(data["notes"] or data["from_country"])
     if fallback != expect["fallback_stated"]:
         fails.append(f"expected a fallback={expect['fallback_stated']}, the tool gave {data['notes']}, {data['from_country']}")
+    # For the page's tip cards: each tip's section matches its source, and the country-wide flag its words
+    for f in out.facts:
+        if f.topic == "note":
+            continue
+        anchor = f.source.split("#")[1].split(" ")[0].replace("_", " ") if "#" in f.source else None
+        if f.topic != anchor:
+            fails.append(f"{f.id}'s section is {f.topic}, its source says {anchor}")
+        wide = "as a whole" in f.text or data["destination_article"] is None
+        if f.country_wide != wide:
+            fails.append(f"{f.id}'s country_wide is {f.country_wide}, expected {wide}")
     text = " ".join(f.text for f in out.facts).lower()
     if fallback and not any(w in text for w in FALLBACK_WORDS):
         fails.append("no fact states the tool's note about a missing article or section")

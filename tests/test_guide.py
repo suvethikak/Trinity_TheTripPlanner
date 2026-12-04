@@ -179,7 +179,7 @@ def test_tool_keeps_its_data_on_the_run(monkeypatch):
     run = SimpleNamespace(request=None)
     ctx = ToolContext(context=run, tool_name="get_guide_sections", tool_call_id="c1", tool_arguments="{}")
     out = asyncio.run(guide.get_guide_sections.on_invoke_tool(ctx, "{}"))
-    assert run.guide_data is KYOTO_DATA and '"Kyoto"' in out
+    assert run.tool_data["guide"] is KYOTO_DATA and '"Kyoto"' in out
 
 
 def test_finish_turns_html_entities_back_into_characters():
@@ -234,3 +234,18 @@ def test_whole_guide_note_is_g1_and_a_restated_note_is_dropped():
     out = guide.finish_guide(_facts("Wikivoyage has no Nowhereville article.", "A", "B", "C", "D", "E", "F"), data)
     assert [f.text for f in out.facts] == [data["notes"][0], "A", "B", "C", "D", "E"]
     assert out.facts[0].source == data["sections"]["Get around"]["source"]
+
+
+def test_finish_fills_section_and_country_wide():
+    facts = _facts("Take the bus.")
+    facts.facts.append(facts.facts[0].model_copy(update={"text": "Pickpockets are rare.", "source": SAFE}))
+    out = guide.finish_guide(facts, KYOTO_DATA)
+    assert [(f.topic, f.country_wide) for f in out.facts] == [("Get around", False), ("Stay safe", True)]
+
+
+def test_whole_guide_from_the_country_is_all_country_wide():
+    data = {"destination_article": None, "from_country": None,
+            "sections": {"Get around": {"text": "Trains.", "source": "https://en.wikivoyage.org/wiki/Japan#Get_around (Wikivoyage, CC BY-SA 4.0)"}},
+            "notes": ["Wikivoyage has no article named X, so this guide is general advice for Japan as a whole, not X specifically."]}
+    out = guide.finish_guide(_facts("Trains run often.", source=data["sections"]["Get around"]["source"]), data)
+    assert [(f.topic, f.country_wide) for f in out.facts] == [("note", True), ("Get around", True)]

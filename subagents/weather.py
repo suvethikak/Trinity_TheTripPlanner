@@ -1,21 +1,26 @@
 """Weather sub-agent: daily weather for every trip day from Open-Meteo. Days within the next 16 days
 (today included) use the forecast; later days use the average of the same calendar day over the
 last 10 years of historical weather. Each day is labeled with its mode. All numbers are computed in
-code; the model only copies them and picks the facts. Missing data is reported as missing."""
+code; the model only picks the facts, and code fills the days (finish_weather). Missing data is
+reported as missing."""
 
 import json
 from datetime import date, timedelta
 
 from agents import Agent, RunContextWrapper, function_tool
+from pydantic import BaseModel
 
 from http_cache import NotFound, Unavailable, get_json
-from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call
-from schemas import TripRequest, WeatherFindings
+from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call, keep_tool_data
+from schemas import Fact, TripRequest, WeatherDay, WeatherFindings
 
 GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
-DAILY = "temperature_2m_max,temperature_2m_min,precipitation_sum"
+DAILY = "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
+# The forecast also has each day's chance of rain; the archive doesn't, so historical days get the
+# share of past years that were wet on that date instead.
+FORECAST_DAILY = DAILY + ",precipitation_probability_max"
 FORECAST_DAYS = 16
 HISTORY_YEARS = 10
 # The archive lags a few days behind today: older samples only.
@@ -62,20 +67,25 @@ async def geocode(destination: str, country_code: str) -> dict | None:
 
 
 def _daily(data: dict) -> dict[str, tuple]:
-    """date string -> (high, low, precipitation), any of which may be None."""
+    """date string -> (high, low, precipitation, weather code, chance of rain %), any of which may be
+    None (the archive has no chance of rain)."""
     d = data.get("daily") or {}
-    return {t: (hi, lo, p) for t, hi, lo, p in zip(d.get("time", []), d.get("temperature_2m_max", []),
-                                                     d.get("temperature_2m_min", []), d.get("precipitation_sum", []))}
+    n = len(d.get("time", []))
+    col = lambda k: d.get(k) or [None] * n  # noqa: E731
+    return {t: row[1:] for row in zip(d.get("time", []), col("temperature_2m_max"), col("temperature_2m_min"),
+                                      col("precipitation_sum"), col("weather_code"),
+                                      col("precipitation_probability_max")) for t in [row[0]]}
 
 
 async def fetch_forecast(lat: float, lon: float, days: list[date]) -> dict[date, dict]:
-    data = await get_json(FORECAST, {"latitude": lat, "longitude": lon, "daily": DAILY, "timezone": "auto",
+    data = await get_json(FORECAST, {"latitude": lat, "longitude": lon, "daily": FORECAST_DAILY, "timezone": "auto",
                                      "start_date": days[0].isoformat(), "end_date": days[-1].isoformat()})
     out = {}
     for day in days:
-        hi, lo, p = _daily(data).get(day.isoformat(), (None, None, None))
+        hi, lo, p, code, chance = _daily(data).get(day.isoformat(), (None,) * 5)
         if None not in (hi, lo, p):
-            out[day] = {"high": round(hi, 1), "low": round(lo, 1), "precipitation": round(p, 1)}
+            out[day] = {"high": round(hi, 1), "low": round(lo, 1), "precipitation": round(p, 1),
+                        "weather_code": code, "rain_chance": chance}
     return out
 
 
@@ -91,13 +101,19 @@ async def fetch_history(lat: float, lon: float, days: list[date], today: date) -
     daily = _daily(data)
     out, used = {}, set()
     for day, ss in samples.items():
-        rows = [daily[s.isoformat()] for s in ss if None not in daily.get(s.isoformat(), (None,))]
+        complete = [s for s in ss if None not in daily.get(s.isoformat(), (None,))[:3]]
+        rows = [daily[s.isoformat()] for s in complete]
         if not rows:
             continue
-        used.update(s.year for s in ss if None not in daily.get(s.isoformat(), (None,)))
+        used.update(s.year for s in complete)
         n = len(rows)
+        codes = [r[3] for r in rows if r[3] is not None]
         out[day] = {"high": round(sum(r[0] for r in rows) / n, 1), "low": round(sum(r[1] for r in rows) / n, 1),
-                    "precipitation": round(sum(r[2] for r in rows) / n, 1), "years_averaged": n}
+                    "precipitation": round(sum(r[2] for r in rows) / n, 1),
+                    # the most common condition over the years (the newest year wins a tie)
+                    "weather_code": max(codes, key=codes.count) if codes else None,  # rows run newest first
+                    "rain_chance": round(100 * sum(r[2] >= WET_MM for r in rows) / n),
+                    "years_averaged": n}
     span = f"{min(used)}-{max(used)}" if used else ""
     return out, span
 
@@ -182,7 +198,22 @@ async def get_weather(ctx: RunContextWrapper) -> str:
     if not first_call(ctx, "get_weather"):
         return REPEAT_CALL
     # The run's own today, so the data matches the mode the Lead's instructions announced
-    return json.dumps(await gather_weather(ctx.context.request, getattr(ctx.context, "today", None)))
+    data = await gather_weather(ctx.context.request, getattr(ctx.context, "today", None))
+    keep_tool_data(ctx, "weather", data)
+    return json.dumps(data, ensure_ascii=False)
+
+
+class WeatherAnswer(BaseModel):
+    """What the model returns: only the facts. finish_weather adds the days from the tool's data."""
+
+    facts: list[Fact]
+
+
+def finish_weather(answer: WeatherAnswer, data: dict | None) -> WeatherFindings:
+    """The findings the run keeps: the model's facts, and every day exactly as the tool computed it."""
+    fields = WeatherDay.model_fields
+    days = [WeatherDay(**{k: v for k, v in d.items() if k in fields}) for d in (data or {}).get("days", [])]
+    return WeatherFindings(days=days, facts=answer.facts)
 
 
 weather_agent = Agent(
@@ -190,17 +221,16 @@ weather_agent = Agent(
     instructions="""\
 You report the weather for a trip. Call get_weather once.
 
-Return every day in the tool's days list, copying date, mode, high, low, and precipitation exactly.
-Then add 2 to 4 facts a traveler needs, with ids W1, W2, ..., each citing the tool's source for its
+Return 2 to 4 facts a traveler needs, with ids W1, W2, ..., each citing the tool's source for its
 mode (forecast or historical):
 1. The temperature range and rain for the trip, from the summary, with dates.
 2. If any day is historical, a fact saying those days are averages of past years, not a forecast,
    using the tool's historical_note.
-If the tool gives a note (no place, no data, unreachable), state it in a fact and return the days
-it has (possibly none). Use only numbers and dates from the tool's data; never add any from
+If the tool gives a note (no place, no data, unreachable), state it in a fact. Code adds the days
+themselves, so don't list them. Use only numbers and dates from the tool's data; never add any from
 general knowledge, and do no arithmetic of your own.""",
     model=SUBAGENT_MODEL,
     model_settings=SETTINGS,
     tools=[get_weather],
-    output_type=WeatherFindings,
+    output_type=WeatherAnswer,
 )
