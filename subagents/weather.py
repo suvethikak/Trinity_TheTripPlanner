@@ -190,8 +190,8 @@ async def gather_weather(request: TripRequest, today: date | None = None) -> dic
         result["sources"]["forecast"] = FORECAST_SOURCE
     if history:
         result["sources"]["historical"] = HISTORICAL_SOURCE.format(first=span[:4], last=span[-4:])
-        result["historical_note"] = (f"Days after {last_forecast_day.isoformat()} are beyond the 16-day forecast: "
-                                     f"their numbers are averages of the same date over {span}, not a forecast.")
+        result["historical_note"] = (f"Days after {last_forecast_day.isoformat()} are historical averages, not a forecast."
+                                     if forecast else "These days are historical averages, not a forecast.")
     if out:
         result["summary"] = summarize(out)
     if notes:
@@ -232,8 +232,7 @@ Return 2 to 4 facts a traveler needs, with ids W1, W2, ..., each citing the tool
 mode (forecast or historical):
 1. The temperature range and rain for the trip, from the summary, with dates. Give every
    temperature with both units from the summary, Celsius first: "17.3°C (63°F)".
-2. If any day is historical, a fact saying those days are averages of past years, not a forecast,
-   using the tool's historical_note.
+2. If any day is historical, a fact that is the tool's historical_note word for word.
 If the tool gives a note (no place, no data, unreachable), state it in a fact. Code adds the days
 themselves, so don't list them. Use only numbers and dates from the tool's data; never add any from
 general knowledge, and do no arithmetic of your own.""",

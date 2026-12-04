@@ -72,7 +72,7 @@ def test_16th_day_is_forecast_17th_is_historical(monkeypatch):
     r = run(weather.gather_weather(trip(date(2026, 12, 18), date(2026, 12, 19)), TODAY))
     assert [(d["date"], d["mode"]) for d in r["days"]] == [("2026-12-18", "forecast"), ("2026-12-19", "historical")]
     assert r["forecast_covers_through"] == "2026-12-18"
-    assert "not a forecast" in r["historical_note"]
+    assert r["historical_note"] == "Days after 2026-12-18 are historical averages, not a forecast."
 
 
 def test_historical_is_average_of_last_10_years(monkeypatch):
@@ -85,6 +85,7 @@ def test_historical_is_average_of_last_10_years(monkeypatch):
     archive = [p for u, p in calls if u == weather.ARCHIVE]
     assert len(archive) == 1 and archive[0]["start_date"] == "2017-03-10" and archive[0]["end_date"] == "2026-03-11"
     assert "2017-2026" in r["sources"]["historical"]
+    assert r["historical_note"] == "These days are historical averages, not a forecast."  # no forecast days
 
 
 def test_history_skips_dates_the_archive_does_not_have_yet(monkeypatch):
