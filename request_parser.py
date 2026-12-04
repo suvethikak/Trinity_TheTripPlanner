@@ -85,11 +85,30 @@ def scope_of(parsed: ParsedRequest, request_text: str) -> tuple[str, list[str]]:
     return "focused", topics
 
 
+# Small words that stay lowercase inside a place name ("Rio de Janeiro", "Stratford-upon-Avon")
+SMALL_WORDS = {"de", "del", "della", "di", "da", "do", "dos", "das", "du", "des", "la", "le", "les", "el", "los", "las",
+               "y", "e", "of", "the", "and", "on", "upon", "am", "an", "im", "van", "von", "en", "sur"}
+
+
+def capitalized(name: str) -> str:
+    """A place name typed all in lowercase, capitalized: "madrid" -> "Madrid", "rio de janeiro" -> "Rio de
+    Janeiro". A name with any capital letter is left as the traveler (or the model) wrote it."""
+    if name != name.lower():
+        return name
+
+    def word(w: str, first: bool) -> str:
+        parts = w.split("-")
+        return "-".join(p if (i or not first) and p in SMALL_WORDS else p[:1].upper() + p[1:]
+                        for i, p in enumerate(parts))
+
+    return " ".join(word(w, i == 0) for i, w in enumerate(name.split(" ")))
+
+
 def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
     """Merge the form over the model's reading, fill defaults, and check everything. No I/O."""
     out = Parsed()
     # The model's reading first: it turns "Kyoto, Japan" into "Kyoto"
-    destination = (parsed.destination or form.get("destination") or "").strip()
+    destination = capitalized((parsed.destination or form.get("destination") or "").strip())
     start = form.get("start_date") or parsed.start_date
     end = form.get("end_date") or parsed.end_date
     if start and not end and parsed.trip_days:

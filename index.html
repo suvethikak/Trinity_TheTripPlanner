@@ -13,9 +13,9 @@
         <style>
             /* Travel theme: one deep-teal accent on a warm off-white page, white rounded cards */
             :root {
-                --accent: #0f766e;
-                --accent-dark: #115e59;
-                --accent-soft: #e6f2f0;
+                --accent: #8a2c14;
+                --accent-dark: #6e210e;
+                --accent-soft: #f7e6de;
                 --page: #f7f4ee;
                 --card: #ffffff;
                 --card-2: #fbfaf7;
@@ -198,13 +198,6 @@
             #run {
                 margin-top: 1rem;
             }
-            #trip-line {
-                display: flex;
-                gap: 1rem;
-                align-items: center;
-                justify-content: space-between;
-                font-size: 0.95rem;
-            }
             button {
                 padding: 0.75rem 1.5rem;
                 background: var(--accent);
@@ -328,7 +321,7 @@
             }
 
             /* Trip header card: the front of a postcard, with an airmail border, a stamp, and a postmark */
-            #strip {
+            #trip-card {
                 position: relative;
                 background: #fffaf0;
                 color: var(--ink);
@@ -340,24 +333,24 @@
                 flex-direction: column;
                 gap: 0.9rem;
             }
-            #strip .trip-top {
+            #trip-card .trip-top {
                 padding-right: 11rem; /* room for the postmark and stamp */
                 min-height: 5.5rem;
             }
-            #strip .greet {
+            #trip-card .greet {
                 font-family: Georgia, "Times New Roman", serif;
                 font-style: italic;
                 font-size: 1.05rem;
                 color: #9a4a0b;
             }
-            #strip .dest {
+            #trip-card .dest {
                 font-family: Georgia, "Times New Roman", serif;
                 font-size: 2rem;
                 font-weight: 700;
                 color: var(--accent-dark);
                 line-height: 1.15;
             }
-            #strip .when {
+            #trip-card .when {
                 font-size: 0.95rem;
                 color: var(--muted);
                 margin-top: 0.2rem;
@@ -373,7 +366,7 @@
                 justify-content: center;
                 background: var(--accent-soft);
                 color: var(--accent-dark);
-                outline: 1px solid #b9dcd6;
+                outline: 1px solid #e3bfae;
                 outline-offset: -6px;
                 /* perforated edge */
                 -webkit-mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
@@ -394,13 +387,38 @@
                 color: rgba(31, 41, 51, 0.55);
                 transform: rotate(-12deg);
             }
+            #strip {
+                margin-bottom: 1.25rem;
+            }
             #strip .stats {
                 display: flex;
                 flex-wrap: wrap;
                 align-items: center;
                 gap: 0.6rem;
-                border-top: 1px dashed #d8cfbf;
-                padding-top: 0.9rem;
+            }
+            .prompt-row {
+                display: flex;
+                gap: 1rem;
+                align-items: flex-start;
+                justify-content: space-between;
+                margin-top: 1rem;
+            }
+            .prompt-row .msg {
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: 1.05rem;
+                line-height: 1.6;
+                white-space: pre-wrap;
+            }
+            .prompt-row .msg b {
+                font-family: system-ui, sans-serif;
+                font-size: 0.75rem;
+                text-transform: uppercase;
+                letter-spacing: 0.12em;
+                color: #8a4b0f;
+                margin-right: 0.4rem;
+            }
+            .prompt-row .msg i {
+                font-style: italic;
             }
             #strip .stat {
                 display: flex;
@@ -443,7 +461,7 @@
                 font-size: 0.85rem;
             }
             .units button:hover {
-                background: rgba(15, 118, 110, 0.1);
+                background: rgba(138, 44, 20, 0.1);
             }
             .units button[aria-pressed="true"] {
                 background: var(--accent);
@@ -658,14 +676,12 @@
 
             /* Weather: one row of days, scrolling sideways when there are many */
             .weather-days {
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                padding-bottom: 0.4rem;
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr));
             }
             .day {
-                flex: none;
-                min-width: 8.25rem;
-                white-space: nowrap;
+                min-width: 0;
+                font-size: 0.8rem;
                 text-align: center;
                 display: flex;
                 flex-direction: column;
@@ -893,7 +909,7 @@
             }
             h1,
             h2,
-            #strip .dest {
+            #trip-card .dest {
                 font-family: Georgia, "Times New Roman", serif;
             }
             h1 {
@@ -1018,27 +1034,6 @@
                 color: #6b5a3e;
             }
 
-            /* The folded trip: the same postcard back, the traveler's words in their own hand */
-            #trip-line {
-                align-items: start;
-                font-size: 0.95rem;
-            }
-            #trip-line .msg {
-                font-family: Georgia, "Times New Roman", serif;
-                font-style: italic;
-                font-size: 1.05rem;
-                line-height: 1.6;
-                white-space: pre-wrap;
-            }
-            #trip-line .pc-addr {
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 0.75rem;
-            }
-            #trip-summary {
-                font-weight: 600;
-            }
 
             /* buttons and links in the paper style */
             button {
@@ -1112,7 +1107,7 @@
                     flex-basis: 100%;
                     min-width: 0;
                 }
-                #strip .dest {
+                #trip-card .dest {
                     font-size: 1.3rem;
                 }
                 .block {
@@ -1145,14 +1140,11 @@
 
             <section class="box" id="trip-box">
                 <h2>Your trip</h2>
-                <div id="trip-line" class="pc-grid" hidden>
-                    <div class="pc-msg">
-                        <p id="trip-request" class="msg"></p>
-                        <button id="req-more" class="link" type="button" hidden>more</button>
-                    </div>
-                    <div class="pc-addr">
-                        <p id="trip-summary"></p>
-                        <button id="edit" class="quiet" type="button">Change trip</button>
+                <div id="trip-line" hidden>
+                    <div id="trip-card"></div>
+                    <div class="prompt-row">
+                        <p class="msg"><b>Prompt:</b><i id="trip-request"></i> <button id="req-more" class="link" type="button" hidden>more</button></p>
+                        <button id="edit" class="quiet" type="button">Edit this trip</button>
                     </div>
                 </div>
                 <div id="form-wrap">
@@ -1215,9 +1207,8 @@
                             <button id="ask" type="submit">Ask</button>
                         </div>
                     </form>
-                    <p>Or change this trip, or plan a different one.</p>
                     <div class="next-buttons">
-                        <button id="change-trip" class="quiet" type="button">Change this trip</button>
+                        <button id="change-trip" class="quiet" type="button">Edit this trip</button>
                         <button id="new-trip" type="button">Plan another trip</button>
                     </div>
                 </div>
@@ -1303,17 +1294,24 @@
             );
 
             // --- After Run the form folds into one line, with Edit to reopen it ---
+            // "madrid" -> "Madrid" for the card before the Parser's reading arrives (request_parser.capitalized)
+            function capitalized(name) {
+                if (name !== name.toLowerCase()) return name;
+                return name.replace(/(^|[\s-])(\p{L})/gu, (m, sep, c) => sep + c.toUpperCase());
+            }
             function foldForm() {
-                const short = { month: "short", day: "numeric" };
                 const s = $("start_date").value, e = $("end_date").value;
-                const dates = s && e ? `${fmtDay(s, short)} to ${fmtDay(e, short)}` : "dates to be found";
-                $("trip-summary").textContent = [$("destination").value.trim() || "Your trip", dates, $("home_currency").value.trim().toUpperCase()]
-                    .filter(Boolean)
-                    .join(" · ");
+                tripCard({
+                    destination: capitalized($("destination").value.trim()) || "your trip",
+                    country: "",
+                    start_date: s,
+                    end_date: e,
+                    home_currency: $("home_currency").value.trim().toUpperCase(),
+                });
                 // The traveler's own words stay in view: in full, or the first 200 characters with "more"
                 const text = $("request").value.trim();
                 const long = text.length > 200;
-                $("trip-request").textContent = text ? `“${long ? text.slice(0, 200).trimEnd() + "…" : text}”` : "";
+                $("trip-request").textContent = text ? `“${long ? text.slice(0, 200).trimEnd() + "…" : text}”` : "(none)";
                 $("trip-request").dataset.full = text ? `“${text}”` : "";
                 $("req-more").hidden = !long;
                 $("form-wrap").hidden = true;
@@ -1330,7 +1328,7 @@
                 $("trip-request").textContent = $("trip-request").dataset.full;
                 $("req-more").hidden = true;
             });
-            // Change this trip: the form keeps its values; the request is selected, ready for a new question
+            // Edit this trip: the form keeps its values; the request is selected, ready for a new question
             $("change-trip").addEventListener("click", () => {
                 openForm("request");
                 $("request").select();
@@ -1532,22 +1530,31 @@
             function stat(value, label) {
                 return el("div", "stat", `<b>${value}</b><span>${esc(label)}</span>`);
             }
+            // The postcard front in the Your trip box: greeting, destination, dates, postmark, and stamp
+            function tripCard(r) {
+                const card = $("trip-card");
+                card.replaceChildren();
+                const year = { month: "short", day: "numeric", year: "numeric" };
+                const place = r.country && r.country !== r.destination ? `${r.destination}, ${r.country}` : r.destination;
+                let when = "Dates to be found";
+                if (r.start_date && r.end_date) {
+                    const days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
+                    when = `${fmtDay(r.start_date, { month: "short", day: "numeric" })} to ${fmtDay(r.end_date, year)} · ${days} day${days === 1 ? "" : "s"}`;
+                }
+                if (r.home_currency) when += ` · ${r.home_currency}`;
+                card.appendChild(
+                    el("div", "trip-top", `<div class="greet">Greetings from</div><div class="dest">${esc(place)}</div><div class="when">${esc(when)}</div>`),
+                );
+                if (r.start_date && r.end_date) card.appendChild(postmark(r));
+                card.appendChild(el("div", "stamp", icon("globe")));
+            }
+
             function renderStrip(f) {
                 const strip = $("strip");
                 strip.replaceChildren();
                 const r = f.request;
-                const days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
                 const year = { month: "short", day: "numeric", year: "numeric" };
-                const place = r.country && r.country !== r.destination ? `${r.destination}, ${r.country}` : r.destination;
-                const top = el(
-                    "div",
-                    "trip-top",
-                    `<div class="greet">Greetings from</div><div class="dest">${esc(place)}</div>
-                     <div class="when">${esc(fmtDay(r.start_date, { month: "short", day: "numeric" }))} to ${esc(fmtDay(r.end_date, year))} · ${days} day${days === 1 ? "" : "s"}</div>`,
-                );
-                strip.appendChild(top);
-                strip.appendChild(postmark(r));
-                strip.appendChild(el("div", "stamp", icon("globe")));
+                tripCard(r);
                 const stats = el("div", "stats");
                 if (f.money && f.money.rate != null) stats.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${fmtDay(f.money.rate_date, year)}`));
                 if (f.weather && f.weather.days.length) {

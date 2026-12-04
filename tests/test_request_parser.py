@@ -301,3 +301,13 @@ def test_ask_about_an_unknown_run_is_an_error_event():
     from fastapi.testclient import TestClient
     body = TestClient(app.app).get("/ask", params={"run_id": "nope", "question": "Do I need cash?"}).text
     assert '"type": "error"' in body and "no longer in memory" in body
+
+
+def test_lowercase_destination_is_capitalized():
+    from request_parser import capitalized
+    assert capitalized("madrid") == "Madrid" and capitalized("new york") == "New York"
+    assert capitalized("rio de janeiro") == "Rio de Janeiro"
+    assert capitalized("stratford-upon-avon") == "Stratford-upon-Avon"
+    assert capitalized("McAllen") == "McAllen" and capitalized("Kyoto") == "Kyoto"  # mixed case stays
+    lower = ParsedRequest(**{**KYOTO, "destination": "kyoto"})
+    assert finalize(lower, form(destination="kyoto"), TODAY).request.destination == "Kyoto"
