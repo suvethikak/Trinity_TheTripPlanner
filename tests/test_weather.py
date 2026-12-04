@@ -115,8 +115,8 @@ def test_summary_is_computed_in_code(monkeypatch):
     monkeypatch.setattr(weather, "get_json", get_json)
     r = run(weather.gather_weather(trip(date(2026, 12, 9), date(2026, 12, 11)), TODAY))
     # highs 15 + day % 3: 9 -> 15, 10 -> 16, 11 -> 17; precipitation day / 10
-    assert r["summary"] == {"highest_high": {"date": "2026-12-11", "celsius": 17.0},
-                            "lowest_low": {"date": "2026-12-09", "celsius": 5.0},
+    assert r["summary"] == {"highest_high": {"date": "2026-12-11", "celsius": 17.0, "fahrenheit": 63},
+                            "lowest_low": {"date": "2026-12-09", "celsius": 5.0, "fahrenheit": 41},
                             "wettest_day": {"date": "2026-12-11", "mm": 1.1},
                             "wet_days": 2, "wet_day_threshold_mm": 1.0, "total_precipitation_mm": 3.0}
 

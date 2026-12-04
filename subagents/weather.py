@@ -118,14 +118,21 @@ async def fetch_history(lat: float, lon: float, days: list[date], today: date) -
     return out, span
 
 
+def fahrenheit(celsius: float) -> int:
+    """Whole degrees Fahrenheit, so facts can give both units without the model converting."""
+    return round(celsius * 9 / 5 + 32)
+
+
 def summarize(days: list[dict]) -> dict:
     """Trip-wide numbers, computed here so the model never does arithmetic."""
     warmest = max(days, key=lambda d: d["high"])
     coolest = min(days, key=lambda d: d["low"])
     wettest = max(days, key=lambda d: d["precipitation"])
     return {
-        "highest_high": {"date": warmest["date"], "celsius": warmest["high"]},
-        "lowest_low": {"date": coolest["date"], "celsius": coolest["low"]},
+        "highest_high": {"date": warmest["date"], "celsius": warmest["high"],
+                         "fahrenheit": fahrenheit(warmest["high"])},
+        "lowest_low": {"date": coolest["date"], "celsius": coolest["low"],
+                       "fahrenheit": fahrenheit(coolest["low"])},
         "wettest_day": {"date": wettest["date"], "mm": wettest["precipitation"]},
         "wet_days": sum(d["precipitation"] >= WET_MM for d in days),
         "wet_day_threshold_mm": WET_MM,
@@ -223,7 +230,8 @@ You report the weather for a trip. Call get_weather once.
 
 Return 2 to 4 facts a traveler needs, with ids W1, W2, ..., each citing the tool's source for its
 mode (forecast or historical):
-1. The temperature range and rain for the trip, from the summary, with dates.
+1. The temperature range and rain for the trip, from the summary, with dates. Give every
+   temperature with both units from the summary, Celsius first: "17.3°C (63°F)".
 2. If any day is historical, a fact saying those days are averages of past years, not a forecast,
    using the tool's historical_note.
 If the tool gives a note (no place, no data, unreachable), state it in a fact. Code adds the days

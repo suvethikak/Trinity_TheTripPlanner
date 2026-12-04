@@ -3,7 +3,7 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Trip Briefing</title>
+        <title>Trinity the Trip Planner</title>
         <!-- Chart.js, pinned: both charts. The hash makes the browser refuse a changed file. -->
         <script
             src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"
@@ -46,8 +46,15 @@
                 padding: 1.25rem 1.5rem;
             }
             h1 {
-                font-size: 1rem;
-                font-weight: 600;
+                font-size: 1.4rem;
+                font-weight: 700;
+            }
+            h1 .sub {
+                display: block;
+                margin-top: 0.25rem;
+                font-size: 0.85rem;
+                font-weight: 400;
+                color: #555;
             }
             h2 {
                 font-size: 0.75rem;
@@ -441,7 +448,7 @@
     <body class="ctx-hidden">
         <main>
             <header>
-                <h1>Trip briefing: a lead sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing</h1>
+                <h1>Trinity the Trip Planner<span class="sub">A lead sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing.</span></h1>
                 <button id="toggle-ctx" class="quiet" type="button" aria-pressed="false" aria-controls="context-panel">Show context panel</button>
             </header>
 
@@ -582,9 +589,7 @@
                 if (open) return;
                 const fact = state.findings?.facts?.[btn.dataset.fact];
                 if (!fact) return;
-                const src = /^https?:\/\//.test(fact.source)
-                    ? `<a href="${esc(fact.source)}" target="_blank" rel="noopener">${esc(fact.source)}</a>`
-                    : esc(fact.source);
+                const src = sourceHtml(fact.source);
                 const pop = $("fn-pop");
                 pop.innerHTML = `<b>${factNumber(fact.id)}.</b> ${esc(fact.text)}<span class="src">Source: ${src}</span>`;
                 pop.hidden = false;
@@ -594,6 +599,16 @@
                 pop.style.top = r.bottom + window.scrollY + 6 + "px";
                 btn.setAttribute("aria-expanded", "true");
             });
+            // A source names a URL inside its label ("https://... (Wikivoyage, CC BY-SA 4.0)" or
+            // "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"): link only the URL.
+            function sourceHtml(source) {
+                const m = /https?:\/\/[^\s,()]+/.exec(source || "");
+                if (!m) return esc(source || "");
+                const url = m[0];
+                return esc(source.slice(0, m.index)) +
+                    `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>` +
+                    esc(source.slice(m.index + url.length));
+            }
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") closePop();
             });
@@ -891,6 +906,7 @@
                 box.appendChild(cal);
                 if (!f.holidays.length) {
                     box.appendChild(el("p", "hint", "No public holidays fall during the trip."));
+                    box.appendChild(placesNote(f));
                     return box;
                 }
                 box.appendChild(el("p", "chart-note", "N: national holiday. R: regional holiday. Grey: not observed at your destination."));
@@ -905,9 +921,19 @@
                     list.appendChild(el("li", grey(h) ? "grey" : "", `<b>${esc(fmtDay(h.date))}</b>: ${esc(h.name)} (${scope}). ${note}`));
                 }
                 box.appendChild(list);
-                if (f.places === null && f.request.topics.includes("holidays") && !state.done)
-                    box.appendChild(el("p", "loading", "Checking your places against these holidays..."));
+                box.appendChild(placesNote(f));
                 return box;
+            }
+
+            // While Places is a stub it checks nothing: say so rather than imply the hours were checked
+            function placesNote(f) {
+                if (f.places === null)
+                    return f.request.topics.includes("holidays") && !state.done
+                        ? el("p", "loading", "Checking your places against the holidays...")
+                        : el("span");
+                if (!f.places.places.length && !f.places.closures.length)
+                    return el("p", "hint muted", "Opening hours for your places aren't checked yet.");
+                return el("span");
             }
 
             // --- Guide: tip cards by group ---

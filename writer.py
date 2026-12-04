@@ -51,8 +51,9 @@ RULES = """\
   that the guide is general advice for the whole country, not the city; a Guide fact may also say
   it is country-wide advice. Keep that meaning plain. Say which holiday closes which place, and say
   when a place's hours are unknown.
-- Copy numbers and dates from the facts exactly. Do no arithmetic and no unit conversions, and
-  add nothing from general knowledge.
+- Copy numbers and dates from the facts exactly, with their units (write temperatures as the
+  facts do, e.g. "17.3°C (63°F)"). Do no arithmetic and no unit conversions, and add nothing
+  from general knowledge.
 - Answer the traveler's questions from the facts: a question about clothes is answered by the
   temperatures, one about a place by its holiday hours. Only if no fact bears on a question, say so
   in one sentence."""
@@ -64,6 +65,8 @@ Write a short trip briefing in markdown from the facts you're given, and nothing
   ## Weather, ## Holidays and your places, ## Money, ## Getting around and local tips.
   No introduction or summary: start with ## Weather.
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
+- Under ## Getting around and local tips, give only 2 or 3 key points: G1 and the one or two
+  most useful other Guide facts. The page lists every guide tip in cards below the briefing.
 {RULES}"""
 
 FOCUSED = f"""\
