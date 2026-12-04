@@ -207,6 +207,19 @@ def test_named_places_or_interests_mean_a_full_briefing():
     assert scoped("focused", ["holidays"]).scope == "focused"  # "Any holidays?": no places or interests
 
 
+def scope_with(topics, places=(), interests=(), request="?"):
+    parsed = ParsedRequest(**KYOTO, scope="focused", topics=topics, places=list(places), interests=list(interests))
+    req = finalize(parsed, form(request=request), TODAY).request
+    return req.scope, req.topics
+
+
+def test_places_in_a_holidays_question_keep_it_short():
+    assert scope_with(["holidays"], ["Fushimi Inari"]) == ("focused", ["holidays"])
+    assert scope_with(["holidays", "money"], ["Nishiki Market"]) == ("focused", ["holidays", "money"])
+    assert scope_with(["weather"], ["Fushimi Inari"])[0] == "full"  # a place but no holidays question
+    assert scope_with(["holidays"], interests=["food"])[0] == "full"  # interests always mean full
+
+
 def test_trip_request_defaults_to_a_full_briefing():
     req = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
                       request_text="hi")
