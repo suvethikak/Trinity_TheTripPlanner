@@ -20,7 +20,7 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
 
 Request flow (`trip_briefing` in app.py), streamed to the page as Server-Sent Events from `GET /run`:
-1. Parser agent: form + free text -> `TripRequest` (structured output), including `scope` and `topics`: a specific question ("Any holidays?") is "focused" on its topics (weather, holidays, money, guide); anything else is "full" with all four (`scope_of` in request_parser.py checks it).
+1. Parser agent: form + free text -> `TripRequest` (structured output), including `scope` and `topics`: a specific question ("Any holidays?") is "focused" on its topics (weather, holidays, money, guide); anything else is "full" with all four, and so is any request that names places or interests, even with a question in it (`scope_of` in request_parser.py checks it).
 2. Holidays: `fetch_holidays` in holidays.py, in code, plus `holiday_facts` (H1, H2, ...).
 3. Lead agent: calls only the sub-agent tools the topics need (`wanted()` in app.py: all four for full, Places for holidays), in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, refuses sub-agents the topics don't need, and enforces one call per sub-agent (`MAX_SUBAGENTS`). Code runs any needed sub-agent the Lead skipped.
 4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings of the asked topics (`groups_of`). Focused: a short answer with no headings; full: the sectioned briefing. Same fact-ID check either way.

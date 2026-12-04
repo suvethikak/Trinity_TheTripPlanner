@@ -42,5 +42,10 @@
     "name": "Scope: interests and places with no question get the full briefing",
     "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples."},
     "expect": {"scope": "full"}
+  },
+  {
+    "name": "Scope: plans plus one question still get the full briefing",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food. What will the weather be?"},
+    "expect": {"scope": "full"}
   }
 ]

@@ -195,6 +195,18 @@ def test_full_or_empty_scope_means_every_topic():
     assert scoped("focused", ["holidays"], request="").scope == "full"  # no question to focus on
 
 
+def test_named_places_or_interests_mean_a_full_briefing():
+    text = ("First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food. "
+            "What will the weather be?")
+    parsed = ParsedRequest(**KYOTO, scope="focused", topics=["weather"],
+                           places=["Fushimi Inari", "Nishiki Market"], interests=["food"])
+    req = finalize(parsed, form(request=text), TODAY).request
+    assert (req.scope, req.topics) == ("full", ["weather", "holidays", "money", "guide"])
+    only_food = ParsedRequest(**KYOTO, scope="focused", topics=["weather"], interests=["food"])
+    assert finalize(only_food, form(request=text), TODAY).request.scope == "full"
+    assert scoped("focused", ["holidays"]).scope == "focused"  # "Any holidays?": no places or interests
+
+
 def test_trip_request_defaults_to_a_full_briefing():
     req = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
                       request_text="hi")

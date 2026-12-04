@@ -52,8 +52,10 @@ Read a traveler's form and free-text request. Today is {today.isoformat()} ({tod
     rain and do I need cash?"). topics are the ones those questions need: weather (rain,
     temperature, clothes, packing), holidays (public holidays, whether places are open or closed),
     money (exchange rate, cash, cards, tipping), guide (getting around, food, safety, local tips).
-  - "full" for anything else: help planning, a general briefing, interests or places to visit
-    without a specific question, or no request text at all. Leave topics empty for full."""
+  - "full" for anything else: help planning, a general briefing, interests or places to visit,
+    or no request text at all. A request that names places or interests is always full, even if it
+    also asks a question ("I want to visit Nishiki Market and I love food. What will the weather
+    be?"): statements can ask for information too. Leave topics empty for full."""
 
 
 parser = Agent(
@@ -71,9 +73,11 @@ def _code(value: str | None) -> str:
 
 def scope_of(parsed: ParsedRequest, request_text: str) -> tuple[str, list[str]]:
     """The Parser's scope, checked: full (every topic) unless a focused request names some but not all
-    topics. An empty request is always full: there is no question to focus on."""
+    topics. An empty request is always full: there is no question to focus on. So is one that names
+    places or interests: the traveler is planning a trip, not asking one quick question."""
     topics = [t for t in TOPICS if t in parsed.topics]
-    if parsed.scope != "focused" or not request_text.strip() or not topics or len(topics) == len(TOPICS):
+    if (parsed.scope != "focused" or not request_text.strip() or not topics or len(topics) == len(TOPICS)
+            or parsed.places or parsed.interests):
         return "full", list(TOPICS)
     return "focused", topics
 
