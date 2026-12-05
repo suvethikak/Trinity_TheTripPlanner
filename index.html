@@ -1934,6 +1934,21 @@
                     else if (event.type === "findings") {
                         state.findings = event.findings;
                         render();
+                    } else if (event.type === "done" && event.retrip) {
+                        // A follow-up changed the dates or the place: the briefing and its cards are redrawn
+                        // for the changed trip, and earlier follow-ups (about the old trip) go
+                        Object.assign(state, { findings: event.findings, sections: event.sections || {},
+                                               notes: event.notes || [], qa: [], asking: null, done: true });
+                        // the form follows, so "Edit this trip" starts from the changed trip
+                        const r = event.findings.request;
+                        $("destination").value = `${r.destination}, ${r.country}`;
+                        $("start_date").value = r.start_date;
+                        $("end_date").value = r.end_date;
+                        $("home_currency").value = r.home_currency;
+                        render();
+                        $("more").hidden = event.scope !== "focused";
+                        finish("done");
+                        $("strip").scrollIntoView({ behavior: "smooth", block: "start" });
                     } else if (event.type === "done" && event.question) {
                         // A follow-up: its answer joins the list; the briefing above stays as it was
                         state.findings = event.findings;

@@ -4,6 +4,7 @@ as missing, never filled in. The model writes the facts (each with a topic for t
 code fills the rate, currencies, and 90-day series (finish_money)."""
 
 import json
+import re
 import math
 from datetime import date, timedelta
 
@@ -177,3 +178,69 @@ def local_amounts(rate: float | None) -> list[float]:
         return []
     step = max(1, 10 ** round(math.log10(rate * 10)))
     return [step, 5 * step, 10 * step]
+
+
+# --- Amounts the traveler asks about ("how much is 200 euros in dollars?"), converted in code ---
+
+CONVERTED_SOURCE = FRANKFURTER_SOURCE + "; amount converted in code at that rate"
+DOLLARS = ("USD", "CAD", "AUD", "NZD", "SGD", "HKD", "TWD", "MXN")
+PESOS = ("MXN", "ARS", "CLP", "COP", "PHP", "UYU", "DOP", "CUP")
+# A currency word or symbol -> the codes it can mean; the trip's own currencies pick among them
+CURRENCY_WORDS = {
+    "euro": ("EUR",), "euros": ("EUR",), "€": ("EUR",),
+    "dollar": DOLLARS, "dollars": DOLLARS, "bucks": DOLLARS, "$": DOLLARS,
+    "pound": ("GBP",), "pounds": ("GBP",), "quid": ("GBP",), "£": ("GBP",),
+    "yen": ("JPY",), "¥": ("JPY", "CNY"), "yuan": ("CNY",), "rmb": ("CNY",),
+    "peso": PESOS, "pesos": PESOS, "franc": ("CHF",), "francs": ("CHF",), "won": ("KRW",),
+    "rupee": ("INR",), "rupees": ("INR",), "baht": ("THB",), "krona": ("SEK", "ISK"), "kronor": ("SEK",),
+    "krone": ("NOK", "DKK"), "kroner": ("NOK", "DKK"), "zloty": ("PLN",), "real": ("BRL",), "reais": ("BRL",),
+}
+_NUM = r"(\d[\d,]*(?:\.\d+)?)\s*(k)?"
+_WORD = r"([a-zA-Z]{3,7}|[€$£¥])"
+
+
+def _code(word: str, base: str, quote: str) -> str | None:
+    """Which of the trip's two currencies a word, symbol, or ISO code means, if either."""
+    w = word.lower()
+    options = CURRENCY_WORDS.get(w, (word.upper(),) if len(word) == 3 else ())
+    return next((c for c in (base, quote) if c in options), None)
+
+
+def asked_amounts(text: str, base: str, quote: str) -> list[tuple[float, str]]:
+    """Amounts of the trip's home or local currency in the text, as (amount, ISO code): "€200",
+    "200 euros", "50 USD", or a bare "200" with "in dollars" (then it is the other currency)."""
+    found: list[tuple[float, str]] = []
+
+    def amount(num: str, k: str | None) -> float:
+        return float(num.replace(",", "")) * (1000 if k else 1)
+
+    for m in re.finditer(rf"([€$£¥])\s?{_NUM}", text):
+        if code := _code(m[1], base, quote):
+            found.append((amount(m[2], m[3]), code))
+    for m in re.finditer(rf"{_NUM}\s*{_WORD}\b", text):
+        if code := _code(m[3], base, quote):
+            found.append((amount(m[1], m[2]), code))
+    if not found:  # "how much is 200 in dollars": 200 of the other currency
+        target = re.search(rf"\bin(?:to)?\s+{_WORD}", text)
+        bare = re.search(rf"(?<![\d.]){_NUM}(?![\d.%])", text)
+        if target and bare and (to := _code(target[1], base, quote)):
+            found.append((amount(bare[1], bare[2]), quote if to == base else base))
+    return list(dict.fromkeys(found))
+
+
+def _show(n: float) -> str:
+    return f"{n:,.0f}" if n == int(n) else f"{n:,.2f}"
+
+
+def conversion_facts(text: str, money: MoneyFindings, first_id: int) -> list[Fact]:
+    """One fact per amount the question names, converted at the trip's rate: the Writer does no
+    arithmetic, so code does it. None without a rate."""
+    if not money.rate or not money.base or not money.quote:
+        return []
+    facts = []
+    for amount, code in asked_amounts(text, money.base, money.quote):
+        other, value = (money.quote, amount * money.rate) if code == money.base else (money.base, amount / money.rate)
+        facts.append(Fact(id=f"M{first_id + len(facts)}", topic="rate", source=CONVERTED_SOURCE,
+                          text=f"{_show(amount)} {code} is about {_show(round(value, 2))} {other} at the rate of "
+                               f"1 {money.base} = {money.rate} {money.quote} on {money.rate_date}."))
+    return facts

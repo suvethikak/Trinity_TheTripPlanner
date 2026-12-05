@@ -183,7 +183,8 @@ def test_writer_instructions_follow_the_scope():
 def test_short_answer_needs_only_the_facts_of_its_topics():
     book = writer.fact_book(HOLIDAY_GROUPS)
     assert writer.check(ANSWER, book, SHORT) == []  # no M1 or G1 needed: Money and Guide did not run
-    assert any("H1 is missing" in p for p in writer.check("Yes, one {P1}.", book, SHORT))
+    assert writer.check("Yes, one {P1}.", book, SHORT) == []  # a short answer uses only what it needs
+    assert writer.check(writer.CAN_DO, book, SHORT) == []  # an off-topic ask: no citations
 
 
 def test_short_answer_has_no_headings():
@@ -192,7 +193,7 @@ def test_short_answer_has_no_headings():
     assert any("Remove the heading" in p for p in problems)
     out = writer.Briefing(markdown="")
     fixed = writer.repair("## Holidays\n\nIt is Christmas Day {H1}.", book, SHORT, out)
-    assert "#" not in fixed and out.added == ["P1"] and fixed.endswith("{P1}.")
+    assert "#" not in fixed and out.added == [] and fixed == "It is Christmas Day {H1}."
 
 
 def test_prompt_and_render_leave_out_topics_not_asked():
@@ -220,3 +221,13 @@ def test_empty_places_is_left_out_of_the_prompt():
     assert writer.check(draft, writer.fact_book(groups), REQ) == []
     # A sub-agent that returned nothing still gets the "No findings." line
     assert "No findings." in writer.writer_prompt(REQ, {**GROUPS, "money": None})
+
+
+def test_the_historical_note_is_left_to_the_page():
+    from subagents.weather import finish_weather, WeatherAnswer
+    note = "These days are historical averages, not a forecast."
+    w = finish_weather(WeatherAnswer(facts=[Fact(id="W1", text="Highs of 17.2°C (63°F).", source="s"),
+                                            Fact(id="W2", text=note, source="s")]),
+                       {"days": [], "historical_note": note})
+    assert [f.topic for f in w.facts] == [None, "note"]
+    assert [f.id for f in writer.writer_facts({"weather": w.facts})["weather"]] == ["W1"]

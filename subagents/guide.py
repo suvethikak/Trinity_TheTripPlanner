@@ -217,8 +217,11 @@ Return 3 to 5 facts a traveler needs, never more than 5, with ids G1, G2, ... Ea
 If the tool gives notes (a missing article or a missing section), don't state them: code adds
 them as G1, on top of your facts.
 Cover getting around and staying safe first, then eating and local customs; favor what the Focus
-asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name, a
-dish or eating custom.
+asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name.
+From Eat, take only practical eating facts a visitor acts on: usual meal times, whether to book,
+how ordering or paying works, or a local set menu (like Spain's menú del día). Never a restaurant
+or food neighborhood recommendation, a dish description, or a statement about quality or price
+levels. If Eat has no such fact, give no eating fact.
 Leave out currency, cash, cards, ATMs, and tipping: another agent covers money.
 State only facts in the tool's data; never add any from general knowledge.""",
     model=SUBAGENT_MODEL,

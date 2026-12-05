@@ -57,7 +57,13 @@ Read a traveler's form and free-text request. Today is {today.isoformat()} ({tod
     question ("I want to visit Nishiki Market and I love food. What will the weather be?"):
     statements can ask for information too. So is one that names places, unless it asks whether
     they are open ("Will Fushimi Inari be open on New Year's Day?" is focused on holidays). Leave
-    topics empty for full."""
+    topics empty for full.
+  - A request for something none of the four topics covers (booking a hotel or a flight) is
+    focused with no topics.
+- current_trip, when given: the request is a follow-up question about that trip. Keep its
+  destination, country, dates, and home currency unless the question changes them: "what if I go
+  a week later?" moves both dates 7 days later; "what about Madrid instead?" changes the
+  destination (fill its country and currency). A follow-up that changes the trip is full."""
 
 
 parser = Agent(
@@ -177,6 +183,36 @@ async def parse_trip(form: dict, hooks=None, today: date | None = None) -> Parse
     shown = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in form.items() if v}
     result = await Runner.run(parser, json.dumps(shown), context=today, hooks=hooks)
     return await check_destination(finalize(result.final_output, form, today))
+
+
+# The trip fields a follow-up keeps unless the question changes them
+TRIP_FIELDS = ("destination", "country", "start_date", "end_date", "home_currency")
+
+
+async def parse_follow_up(current: TripRequest, question: str, hooks=None,
+                          today: date | None = None) -> tuple[Parsed, ParsedRequest]:
+    """Read a follow-up question about a briefed trip (one Parser call). The model sees the current
+    trip and may change its dates or destination ("a week later", "Madrid instead"); whatever it
+    leaves empty keeps the trip's value. Returns the checked result, and the model's raw reading
+    (a focused one with no topics is a question the planner can't answer)."""
+    today = today or date.today()
+    trip = current.model_dump(mode="json", include=set(TRIP_FIELDS))
+    result = await Runner.run(parser, json.dumps({"current_trip": trip, "request": question}), context=today, hooks=hooks)
+    raw: ParsedRequest = result.final_output
+    same_place = not raw.destination or raw.destination.strip().lower() == current.destination.lower()
+    keep = {"destination": current.destination, "home_currency": current.home_currency}
+    if same_place:  # a new city brings its own country and currency
+        keep |= {"country": current.country, "country_code": current.country_code,
+                 "local_currency": current.local_currency}
+    if raw.start_date and not raw.end_date:  # moved start, same length
+        keep["end_date"] = raw.start_date + (current.end_date - current.start_date)
+    elif not raw.start_date and not raw.end_date:
+        keep |= {"start_date": current.start_date, "end_date": current.end_date}
+    filled = raw.model_copy(update={k: v for k, v in keep.items() if not getattr(raw, k)})
+    out = finalize(filled, {"request": question}, today)
+    if not same_place:
+        out = await check_destination(out)
+    return out, raw
 
 
 def needs_more(problems: list[str]) -> str:

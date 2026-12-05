@@ -265,16 +265,18 @@ def test_full_briefing_reuses_findings_and_runs_only_the_rest(monkeypatch):
 
 # --- Follow-up questions about a briefed trip ---
 
-def ask_about(monkeypatch, topics):
-    """The Parser stub now reads a follow-up question as focused on these topics."""
-    asked = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
-                        request_text="q", scope="focused", topics=topics)
+def ask_about(monkeypatch, topics, **changes):
+    """The Parser stub now reads a follow-up question as focused on these topics (none: off-topic),
+    with any changes to the trip."""
+    trip = dict(KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD") | changes
+    asked = TripRequest(**trip, request_text="q", scope="focused" if topics else "full",
+                        topics=topics or ["weather", "holidays", "money", "guide"])
 
-    async def parse_trip(form, hooks):
-        assert form["destination"] == "Kyoto" and form["request"] == "Do I need cash?"  # the trip stays
-        return Parsed(request=asked, problems=[], notes=[])
+    async def parse_follow_up(current, question, hooks, today):
+        assert current.destination == "Kyoto"
+        return Parsed(request=asked, problems=[], notes=[]), ParsedRequest(scope="focused", topics=topics)
 
-    monkeypatch.setattr(app, "parse_trip", parse_trip)
+    monkeypatch.setattr(app, "parse_follow_up", parse_follow_up)
 
 
 def test_follow_up_runs_only_missing_subagents_and_writes_its_topics(monkeypatch):
@@ -282,8 +284,8 @@ def test_follow_up_runs_only_missing_subagents_and_writes_its_topics(monkeypatch
     ran = stub_pipeline(monkeypatch, ["weather"], topics=["weather"], written=written)
     _, trip = asyncio.run(app.trip_briefing({}, None))
     ask_about(monkeypatch, ["money"])
-    out = asyncio.run(app.follow_up(trip, "Do I need cash?", None))
-    assert ran == ["weather", "money"]  # Weather is reused, only Money goes out
+    out, kept = asyncio.run(app.follow_up(trip, "Do I need cash?", None))
+    assert ran == ["weather", "money"] and kept is trip  # Weather is reused, only Money goes out
     assert written[-1] == ("focused", ["money"])  # the Writer sees only the question's topics
     assert trip.request.topics == ["weather", "money"] and trip.request.scope == "focused"
     assert out["question"] == "Do I need cash?" and out["findings"]["money"] is not None
@@ -295,6 +297,55 @@ def test_follow_up_on_known_topics_runs_no_subagents(monkeypatch):
     ask_about(monkeypatch, ["money"])
     asyncio.run(app.follow_up(trip, "Do I need cash?", None))
     assert sorted(ran) == ["guide", "money", "places", "weather"]  # nothing ran twice
+
+
+def test_follow_up_the_planner_cannot_answer_gets_no_facts(monkeypatch):
+    written = []
+    ran = stub_pipeline(monkeypatch, ["weather"], topics=["weather"], written=written)
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, [])  # "Book me a hotel"
+    asyncio.run(app.follow_up(trip, "Book me a hotel", None))
+    assert ran == ["weather"] and written[-1] == ("focused", [])
+
+
+def test_follow_up_that_moves_the_dates_briefs_a_new_trip(monkeypatch):
+    written = []
+    ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"], written=written)
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, [], start_date=date(2027, 3, 8), end_date=date(2027, 3, 12))
+    out, kept = asyncio.run(app.follow_up(trip, "What if I go a week later?", None))
+    assert kept is not trip and kept.request.start_date == date(2027, 3, 8) and kept.request.scope == "full"
+    assert out["retrip"] and out["findings"]["request"]["start_date"] == "2027-03-08"
+    assert ran[4:] == ["weather", "places"]  # Money and Guide don't depend on the dates: reused
+    assert written[-1][0] == "full" and kept.notes[0].startswith('You asked "What if I go a week later?"')
+
+
+def test_follow_up_to_another_city_reruns_the_guide(monkeypatch):
+    ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, [], destination="Osaka")
+    _, kept = asyncio.run(app.follow_up(trip, "What about Osaka instead?", None))
+    assert sorted(ran[4:]) == ["guide", "places", "weather"] and kept.request.destination == "Osaka"
+
+
+def follow_up_parser(monkeypatch, raw):
+    async def run(agent, prompt, context=None, hooks=None):
+        return SimpleNamespace(final_output=raw)
+    monkeypatch.setattr(request_parser.Runner, "run", run)
+
+
+def test_parse_follow_up_keeps_what_the_question_does_not_change(monkeypatch):
+    current = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
+                          request_text="hi")
+    follow_up_parser(monkeypatch, ParsedRequest(scope="focused", topics=["money"], request_text="cash?"))
+    out, raw = asyncio.run(request_parser.parse_follow_up(current, "Do I need cash?", today=TODAY))
+    r = out.request
+    assert (r.destination, r.start_date, r.end_date, r.home_currency) == ("Kyoto", date(2027, 3, 1), date(2027, 3, 5), "USD")
+    assert r.scope == "focused" and r.topics == ["money"] and raw.topics == ["money"]
+    # a moved start keeps the trip's length
+    follow_up_parser(monkeypatch, ParsedRequest(start_date=date(2027, 3, 8)))
+    out, _ = asyncio.run(request_parser.parse_follow_up(current, "A week later?", today=TODAY))
+    assert (out.request.start_date, out.request.end_date) == (date(2027, 3, 8), date(2027, 3, 12))
 
 
 def test_ask_about_an_unknown_run_is_an_error_event():

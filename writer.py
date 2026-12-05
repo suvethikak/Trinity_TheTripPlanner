@@ -42,21 +42,18 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 ABBREVIATION = re.compile(r"(?:\b[A-Z][a-z]{0,2}|\b[a-z]|\be\.g|\bi\.e|\bapprox)\.$")  # St. Dr. U.S. e.g.
 
 
-# The rules both kinds of answer share: citations, which facts to use, and numbers.
+# The rules both kinds of answer share: citations and numbers.
 RULES = """\
 - End every sentence that states a fact with the IDs of its facts in braces, before the full stop:
   "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
-- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
-  least one more Guide fact, among the facts you're given. G1 is the guide's top fact, or its note
-  that the guide is general advice for the whole country, not the city; a Guide fact may also say
-  it is country-wide advice. Keep that meaning plain. Say which holiday closes which place, and say
-  when a place's hours are unknown.
 - Copy numbers and dates from the facts exactly, with their units (write temperatures as the
   facts do, e.g. "17.3°C (63°F)"). Do no arithmetic and no unit conversions, and add nothing
-  from general knowledge.
-- Answer the traveler's questions from the facts: a question about clothes is answered by the
-  temperatures, one about a place by its holiday hours. Only if no fact bears on a question, say so
-  in one sentence."""
+  from general knowledge. Weather from past years' averages is not a forecast: never call it one.
+- Say which holiday closes which place, and say when a place's hours are unknown."""
+
+# What the planner can do, for a question it can't answer (booking a hotel, say)
+CAN_DO = ("I can't help with that here. I can answer questions about this trip's weather, public "
+          "holidays, exchange rate and money tips, and getting around and local customs.")
 
 FULL = f"""\
 Write a short trip briefing in markdown from the facts you're given, and nothing else.
@@ -65,6 +62,11 @@ Write a short trip briefing in markdown from the facts you're given, and nothing
   ## Weather, ## Holidays and your places, ## Money, ## Getting around and local tips.
   No introduction or summary: start with ## Weather.
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
+- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
+  least one more Guide fact. G1 is the guide's top fact, or its note that the guide is general
+  advice for the whole country, not the city; a Guide fact may also say it is country-wide advice.
+  Keep that meaning plain. Answer the traveler's questions from the facts: a question about clothes
+  is answered by the temperatures, one about a place by its holiday hours.
 - Under ## Getting around and local tips, give only 2 or 3 key points: G1 and the one or two
   most useful other Guide facts. The page lists every guide tip in cards below the briefing.
 {RULES}"""
@@ -76,6 +78,14 @@ and nothing else: the facts were gathered for this question.
 - Start with the direct answer to the question asked. Write a few sentences, or a few short
   bullets when there are several items. No headings, no introduction, no closing summary. State
   each fact once, and say nothing about topics you have no facts for.
+- Use only the facts that answer the question, and leave the rest out: a tipping question gets
+  the tipping fact, not the exchange rate. A question about one day is answered by that day's
+  fact (a fact names each day's weekday and any holiday on it). A question about an amount of
+  money is answered by the fact that converts it.
+- If no fact answers the question, say so plainly in one sentence with no citation, such as
+  "I don't have data on hotel prices." If the question isn't about the trip's weather, holidays,
+  money, or getting around (booking a hotel, flights), say only this, with no citation:
+  "{CAN_DO}"
 {RULES}"""
 
 
@@ -113,6 +123,13 @@ def fact_book(groups: dict[str, list[Fact] | None]) -> dict[str, Fact]:
         for f in groups.get(name) or []:
             book[f.id] = f
     return book
+
+
+def writer_facts(groups: dict[str, list[Fact] | None]) -> dict[str, list[Fact] | None]:
+    """The groups the Writer sees: without the Weather note that the days are historical averages,
+    which the page's caption under the day cards already says (weather.is_historical_note)."""
+    return {name: [f for f in facts if not (f.id.startswith("W") and f.topic == "note")] if facts else facts
+            for name, facts in groups.items()}
 
 
 def writer_prompt(request: TripRequest, groups: dict[str, list[Fact] | None]) -> str:
@@ -217,7 +234,7 @@ def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:
             problems.append(f"{{{i}}} is not a fact ID from the list: use a listed ID or remove the sentence.")
         elif cited.count(i) > 1:
             problems.append(f"{i} is cited {cited.count(i)} times: state each fact once and cite it once.")
-    for i in missing_ids(book, cited):
+    for i in [] if focused(request) else missing_ids(book, cited):  # a short answer uses only what it needs
         problems.append(f"{i} is missing: add it ({book[i].text}).")
     free = allowed_numbers(request)
     for _, _, s in sentences(text):
@@ -271,7 +288,7 @@ def repair(text: str, book: dict[str, Fact], request: TripRequest, out: Briefing
         # a line whose sentences all went is left out
     text = re.sub(r"\n{3,}", "\n\n", "\n".join(result)).strip()
 
-    out.added = missing_ids(book, ids_in(text))
+    out.added = [] if focused(request) else missing_ids(book, ids_in(text))
     for i in out.added:
         bullet = f"- {book[i].text.rstrip('.')} {{{i}}}."
         if focused(request):
@@ -327,6 +344,7 @@ def render(text: str, book: dict[str, Fact], groups: dict[str, list[Fact] | None
 
 async def write_briefing(request: TripRequest, groups: dict[str, list[Fact] | None], hooks=None) -> Briefing:
     """One Writer call, code checks, at most one retry with the problems, then code repairs and renders."""
+    groups = writer_facts(groups)
     book = fact_book(groups)
     prompt = writer_prompt(request, groups)
     result = await Runner.run(writer, prompt, context=request, hooks=hooks)
