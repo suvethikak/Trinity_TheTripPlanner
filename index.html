@@ -320,7 +320,7 @@
                 white-space: nowrap;
             }
 
-            /* Trip header card: the front of a postcard, with an airmail border, a stamp, and a postmark */
+            /* Trip header card: the front of a postcard, with an airmail border and a postmark */
             #trip-card {
                 position: relative;
                 background: #fffaf0;
@@ -334,14 +334,8 @@
                 gap: 0.9rem;
             }
             #trip-card .trip-top {
-                padding-right: 11rem; /* room for the postmark and stamp */
+                padding-right: 7.5rem; /* room for the postmark */
                 min-height: 5.5rem;
-            }
-            #trip-card .greet {
-                font-family: Georgia, "Times New Roman", serif;
-                font-style: italic;
-                font-size: 1.05rem;
-                color: #9a4a0b;
             }
             #trip-card .dest {
                 font-family: Georgia, "Times New Roman", serif;
@@ -355,33 +349,10 @@
                 color: var(--muted);
                 margin-top: 0.2rem;
             }
-            .stamp {
-                position: absolute;
-                top: 0.9rem;
-                right: 1rem;
-                width: 4rem;
-                height: 4.75rem;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                background: var(--accent-soft);
-                color: var(--accent-dark);
-                outline: 1px solid #e3bfae;
-                outline-offset: -6px;
-                /* perforated edge */
-                -webkit-mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
-                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
-                mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
-                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
-            }
-            .stamp svg {
-                width: 2.1rem;
-                height: 2.1rem;
-            }
             .postmark {
                 position: absolute;
                 top: 0.6rem;
-                right: 4.6rem;
+                right: 0.8rem;
                 width: 6.2rem;
                 height: 6.2rem;
                 color: rgba(31, 41, 51, 0.55);
@@ -533,7 +504,7 @@
                 font-weight: 600;
             }
 
-            /* Section blocks: the backs of postcards, cream paper with a slight tilt, an accent stripe and
+            /* Section blocks: the backs of postcards, cream paper with an accent stripe and
                a faint divider line */
             .block {
                 position: relative;
@@ -543,21 +514,6 @@
                 box-shadow: 0 1px 2px rgba(60, 40, 10, 0.05), 0 10px 22px rgba(60, 40, 10, 0.08);
                 padding: 1rem 1.2rem;
                 margin-bottom: 1.6rem;
-            }
-            .block:nth-child(odd) {
-                transform: rotate(-0.4deg);
-            }
-            .block:nth-child(even) {
-                transform: rotate(0.35deg);
-            }
-            .block::before {
-                content: "POST CARD";
-                position: absolute;
-                right: 1rem;
-                top: 0.7rem;
-                font-size: 0.6rem;
-                letter-spacing: 0.25em;
-                color: #8a8174;
             }
             .block::after {
                 content: "";
@@ -677,7 +633,7 @@
             /* Weather: one row of days, scrolling sideways when there are many */
             .weather-days {
                 display: grid;
-                grid-template-columns: repeat(auto-fill, minmax(5.4rem, 1fr));
+                grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
             }
             .day {
                 min-width: 0;
@@ -721,6 +677,15 @@
                 font-weight: 600;
                 color: var(--muted);
                 font-size: 0.75rem;
+            }
+            .rate-head {
+                font-size: 1.15rem;
+                margin-bottom: 0.6rem;
+            }
+            .rate-head b {
+                font-family: Georgia, "Times New Roman", serif;
+                font-size: 1.4rem;
+                color: var(--accent-dark);
             }
             .money-top {
                 display: flex;
@@ -1215,7 +1180,6 @@
             </section>
 
             <footer>
-                <p>Trinity the Travel Planner: a lead agent sends Weather, Money, Guide, and Places agents out in parallel, and a writer turns their findings into a cited briefing.</p>
                 <p>
                     Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
                     Travel guide text from <a href="https://en.wikivoyage.org/" target="_blank" rel="noopener">Wikivoyage</a>,
@@ -1404,6 +1368,23 @@
             const parseDate = (iso) => new Date(iso + "T12:00:00");
             const fmtDay = (iso, opts = { weekday: "short", month: "short", day: "numeric" }) =>
                 parseDate(iso).toLocaleDateString(undefined, opts);
+            // Dates written out, like "May 31st"; the year only when it isn't this year
+            const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+            function sayDate(y, m, d, withYear = true) {
+                const year = withYear && Number(y) !== new Date().getFullYear() ? `, ${y}` : "";
+                return `${MONTHS[m - 1]} ${ordinal(Number(d))}${year}`;
+            }
+            const longDay = (iso, withYear = true) => sayDate(...iso.split("-").map(Number), withYear);
+            const weekday = (iso) => parseDate(iso).toLocaleDateString("en-US", { weekday: "short" });
+            // The same in free text: ISO dates (2027-03-25) and "March 25, 2027" or "March 25"
+            function niceDates(text) {
+                const names = MONTHS.join("|");
+                return String(text ?? "")
+                    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => sayDate(y, Number(m), d))
+                    .replace(new RegExp(`\\b(${names}) (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b`, "g"), (_, mon, d, y) =>
+                        sayDate(y || new Date().getFullYear(), MONTHS.indexOf(mon) + 1, d));
+            }
 
             // --- Footnotes: one number per fact ID across the page, top to bottom ---
             // Buttons get a provisional number as they are built; numberFootnotes() then renumbers them in
@@ -1446,7 +1427,7 @@
                 const { name, url } = splitSource(fact.source);
                 const pop = $("fn-pop");
                 pop.innerHTML =
-                    `<span class="src-name">${factNumber(fact.id)}. ${esc(name)}</span>${esc(fact.text)}` +
+                    `<span class="src-name">${factNumber(fact.id)}. ${esc(name)}</span>${esc(niceDates(fact.text))}` +
                     (url ? `<br><a class="open" href="${esc(url)}" target="_blank" rel="noopener">Open source ${icon("external")}</a>` : "");
                 pop.hidden = false;
                 const r = btn.getBoundingClientRect();
@@ -1473,7 +1454,7 @@
 
             // --- Prose: a small markdown subset (paragraphs, bullets, bold, italics), {W1} -> footnotes ---
             function inline(text) {
-                let s = esc(text);
+                let s = esc(niceDates(text));
                 s = s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
                 s = s.replace(/(^|[\s(])[_*](\S[^_*]*?)[_*](?=[\s.,;:!?)]|$)/g, "$1<i>$2</i>");
                 s = s.replace(/\s*\{\s*([A-Z]\d+(?:\s*,\s*[A-Z]\d+)*)\s*\}/g, (_, ids) =>
@@ -1530,33 +1511,30 @@
             function stat(value, label) {
                 return el("div", "stat", `<b>${value}</b><span>${esc(label)}</span>`);
             }
-            // The postcard front in the Your trip box: greeting, destination, dates, postmark, and stamp
+            // The postcard front in the Your trip box: destination, dates, and postmark
             function tripCard(r) {
                 const card = $("trip-card");
                 card.replaceChildren();
-                const year = { month: "short", day: "numeric", year: "numeric" };
                 const place = r.country && r.country !== r.destination ? `${r.destination}, ${r.country}` : r.destination;
                 let when = "Dates to be found";
                 if (r.start_date && r.end_date) {
                     const days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
-                    when = `${fmtDay(r.start_date, { month: "short", day: "numeric" })} to ${fmtDay(r.end_date, year)} · ${days} day${days === 1 ? "" : "s"}`;
+                    when = `${longDay(r.start_date)} to ${longDay(r.end_date)} · ${days} day${days === 1 ? "" : "s"}`;
                 }
                 if (r.home_currency) when += ` · ${r.home_currency}`;
                 card.appendChild(
-                    el("div", "trip-top", `<div class="greet">Greetings from</div><div class="dest">${esc(place)}</div><div class="when">${esc(when)}</div>`),
+                    el("div", "trip-top", `<div class="dest">${esc(place)}</div><div class="when">${esc(when)}</div>`),
                 );
                 if (r.start_date && r.end_date) card.appendChild(postmark(r));
-                card.appendChild(el("div", "stamp", icon("globe")));
             }
 
             function renderStrip(f) {
                 const strip = $("strip");
                 strip.replaceChildren();
                 const r = f.request;
-                const year = { month: "short", day: "numeric", year: "numeric" };
                 tripCard(r);
                 const stats = el("div", "stats");
-                if (f.money && f.money.rate != null) stats.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${fmtDay(f.money.rate_date, year)}`));
+                if (f.money && f.money.rate != null) stats.appendChild(stat(`1 ${esc(f.money.base)} = ${fmtNum(f.money.rate)} ${esc(f.money.quote)}`, `Rate on ${longDay(f.money.rate_date)}`));
                 if (f.weather && f.weather.days.length) {
                     const lo = Math.min(...f.weather.days.map((d) => d.low));
                     const hi = Math.max(...f.weather.days.map((d) => d.high));
@@ -1629,7 +1607,7 @@
                         el(
                             "div",
                             "card day",
-                            `<div>${esc(fmtDay(d.date))}</div>
+                            `<div><b>${esc(weekday(d.date))}</b><br>${esc(longDay(d.date, false))}</div>
                              <div class="icon">${name ? icon(name, esc(words)) : ""}</div>
                              <div class="muted">${esc(words)}</div>
                              <div class="temps"><b>${deg(d.high)}</b> / ${deg(d.low)}</div>
@@ -1642,6 +1620,13 @@
                     card.style.background = dayTint(d.high);
                 }
                 box.appendChild(cards);
+                const past = w.days.filter((d) => d.mode === "historical").length;
+                if (past)
+                    box.appendChild(
+                        el("p", "chart-note", past === w.days.length
+                            ? "These days show historical averages, not a forecast."
+                            : "Days marked Historical show historical averages, not a forecast."),
+                    );
                 if (w.packing) box.appendChild(el("p", "hint", `<b>Packing:</b> ${esc(w.packing)}`));
                 return box;
             }
@@ -1651,9 +1636,22 @@
                 ["cash", "banknote", "Cash"],
                 ["cards", "card", "Cards"],
                 ["tipping", "coins", "Tipping"],
+                ["other", "wallet", "Good to know"],
             ];
+            // The Money section is cards only: a rate headline, the converter, the trend, then the tiles
             function moneyCards(m, facts) {
                 const box = el("div");
+                if (m.rate != null) {
+                    const rateFact = Object.values(facts).find((f) => f.id.startsWith("M") && f.topic === "rate") || facts.M1;
+                    box.appendChild(
+                        el(
+                            "p",
+                            "rate-head",
+                            `<b>1 ${esc(m.base)} = ${fmtNum(m.rate)} ${esc(m.quote)}</b> <span class="muted">on ${esc(longDay(m.rate_date))}</span>` +
+                                (rateFact ? footnote(rateFact.id) : ""),
+                        ),
+                    );
+                }
                 const top = el("div", "money-top");
                 if (m.rate == null) {
                     const m1 = facts.M1;
@@ -1711,7 +1709,7 @@
                 holder.appendChild(canvas);
                 wrap.appendChild(holder);
                 wrap.appendChild(
-                    el("p", "sr-only", `Since ${fmtDay(t.from_date)}, 1 ${m.base} ranged from ${fmtNum(t.low)} to ${fmtNum(t.high)} ${m.quote}, starting at ${fmtNum(t.from_rate)}.`),
+                    el("p", "sr-only", `Since ${longDay(t.from_date)}, 1 ${m.base} ranged from ${fmtNum(t.low)} to ${fmtNum(t.high)} ${m.quote}, starting at ${fmtNum(t.from_rate)}.`),
                 );
                 if (window.Chart)
                     charts.push(
@@ -1761,7 +1759,7 @@
                     cell.innerHTML =
                         `<div>${d.getDate()}</div>` +
                         hs.map((h) => `<span class="tag" title="${esc(h.name)}">${h.scope === "national" ? "N" : "R"}</span>`).join(" ");
-                    if (hs.length) cell.setAttribute("aria-label", `${fmtDay(iso)}: ${hs.map((h) => h.name).join(", ")}`);
+                    if (hs.length) cell.setAttribute("aria-label", `${longDay(iso)}: ${hs.map((h) => h.name).join(", ")}`);
                     cal.appendChild(cell);
                 }
                 box.appendChild(cal);
@@ -1774,7 +1772,7 @@
                     else if (h.reaches_destination === false) note = `Not observed in ${esc(h.destination_region || "your destination's region")}.`;
                     else note = "Regional holiday: may not apply at your destination.";
                     const scope = h.scope === "national" ? "national" : "regional";
-                    list.appendChild(el("li", grey(h) ? "grey" : "", `<b>${esc(fmtDay(h.date))}</b>: ${esc(h.name)} (${scope}). ${note}`));
+                    list.appendChild(el("li", grey(h) ? "grey" : "", `<b>${esc(longDay(h.date))}</b>: ${esc(h.name)} (${scope}). ${note}`));
                 }
                 box.appendChild(list);
                 box.appendChild(placesNote(f));
@@ -1871,10 +1869,11 @@
                         block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
                     } else {
                         block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
-                        // Guide: the cards say it all, so its prose is not shown
-                        const text = topic === "guide" ? "" : sections[topic];
+                        // Guide and Money: the cards say it all, so their prose is not shown
+                        const cardsOnly = topic === "guide" || topic === "money";
+                        const text = cardsOnly ? "" : sections[topic];
                         if (text) block.appendChild(el("div", "prose", prose(text)));
-                        else if (!state.done && topic !== "guide") block.appendChild(el("p", "loading prose", "The writer fills this in when every agent is back..."));
+                        else if (!state.done && !cardsOnly) block.appendChild(el("p", "loading prose", "The writer fills this in when every agent is back..."));
                     }
                     block.appendChild(cardsFor(topic, f));
                     box.appendChild(block);

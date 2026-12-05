@@ -73,7 +73,7 @@ def test_facts_name_regions_and_number_from_h1(monkeypatch):
     hols, facts = run(holidays.load_holidays(request))
     assert [f.id for f in facts] == ["H1", "H2"]
     assert facts[0].text == "2027-01-01 is New Year's Day, a public holiday nationwide in Germany."
-    assert facts[1].text == "2027-01-06 is Epiphany, a public holiday only in some regions of Germany (DE-BW, DE-BY, DE-ST)."
+    assert facts[1].text == "2027-01-06 is Epiphany, a public holiday only in some regions of Germany."
     assert facts[1].source == holidays.SOURCE  # the fake Nominatim doesn't know Munich
     assert all("Nager.Date" in f.source for f in facts)
 
@@ -120,15 +120,15 @@ def regional_facts(monkeypatch, places):
 
 def test_regional_holiday_names_the_destination_region_when_it_has_it(monkeypatch):
     facts, _ = regional_facts(monkeypatch, BAVARIA)
-    assert facts[1].text == ("2027-01-06 is Epiphany, a public holiday only in some regions of Germany "
-                             "(DE-BW, DE-BY, DE-ST), including Bavaria (DE-BY), where Munich is.")
+    assert facts[1].text == ("2027-01-06 is Epiphany, a public holiday only in some regions of Germany, "
+                             "including Bavaria, where Munich is.")
     assert "OpenStreetMap contributors" in facts[1].source
     assert facts[0].source == holidays.SOURCE  # national holidays don't use Nominatim
 
 
 def test_regional_holiday_says_when_the_destination_region_does_not_have_it(monkeypatch):
     facts, _ = regional_facts(monkeypatch, BERLIN)
-    assert facts[1].text.endswith(", not in Berlin (DE-BE), where Munich is.")
+    assert facts[1].text.endswith(", not in Berlin, where Munich is.")
 
 
 def test_no_nominatim_call_without_a_regional_holiday(monkeypatch):
@@ -156,7 +156,7 @@ def test_failed_region_lookup_keeps_the_codes(monkeypatch):
 
     monkeypatch.setattr(holidays, "get_json", get_json)
     _, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
-    assert facts[1].text.endswith("(DE-BW, DE-BY, DE-ST).") and facts[1].source == holidays.SOURCE
+    assert facts[1].text.endswith("only in some regions of Germany.") and facts[1].source == holidays.SOURCE
 
 
 def test_lookups_are_spaced_by_the_policy_gap(monkeypatch):
