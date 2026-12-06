@@ -124,7 +124,7 @@ def test_payload_with_every_finding():
         places=PlacesFindings(places=[Place(name="Museum", city="Munich", country="Germany", type="museum",
                                             description="Art museum in Maxvorstadt", why="A well-known sight",
                                             source="request", place_id="g1")],
-                              facts=[Fact(id="P1", text="Museum: Art museum in Maxvorstadt.", source="Geoapify")]))
+                              facts=[Fact(id="P1", text="Museum: Art museum in Maxvorstadt.", source="OpenStreetMap")]))
     payload = json.loads(json.dumps(app.findings_payload(run)))  # what the page gets: plain JSON
     assert set(payload) == {"request", "called", "holidays", "weather", "money", "guide", "places", "facts"}
     assert list(payload["facts"]) == ["W1", "H1", "P1", "M1", "M2", "G1", "G2"]  # briefing order

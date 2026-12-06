@@ -12,10 +12,9 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 - Run locally: `DEV_MODE=1 uv run app.py`, then open http://localhost:8000. Drop `DEV_MODE` only for evals and the demo.
 - With real saved posts: add `SAVES_DIR=/path/to/exports` (a folder holding any of user_data_tiktok.json, a MyFaveTT archive, Instagram's saved_posts.json). Read into memory at startup; never copy those files into the repo.
 - `VERTEXAI_PROJECT` overrides the billed GCP project (default set in llm.py).
-- Places needs `GEOAPIFY_API_KEY` (free Geoapify key, no credit card). Set it in your shell and in Cloud Run's env vars; never commit it. Without it, Places says it could not look places up.
 - Tests (no network, no model calls): `uv run pytest`. Use pytest, not unittest: tests/conftest.py has autouse fixtures (no dev cache, fresh Wikivoyage and region caches).
 - One test: `uv run pytest tests/test_places.py::SavedPlacesTest::test_saved_posts_become_places_with_links`
-- HTTP code is tested with a fake `get_json` patched into the module (see `GeoapifyCase` in tests/test_places.py) or `httpx.MockTransport` (tests/test_http_cache.py). Agents run on a scripted fake model (`ScriptedModel` in tests/test_places.py), patched in with `agent.clone(model=...)`.
+- HTTP code is tested with a fake `get_json` and a fake Overpass patched into the module (see `MapCase` in tests/test_places.py) or `httpx.MockTransport` (tests/test_http_cache.py, the Overpass retry test).
 - Evals: one runner per suite in evals/ (`run_<suite>_evals.py`, cases in `<suite>_cases.json`); `--limit N`, `--match TEXT` (case-name filter), `--save` appends to evals/results/<suite>.jsonl. Each runner's docstring says how many model calls it makes.
 
 ## Architecture
@@ -40,15 +39,15 @@ Saved posts and the Places sub-agent (Person B, branch `tiktok-export-portion`):
 - saved_posts.py: parsers for TikTok's official export (`parse_tiktok_official`: links + save dates, no captions), a MyFaveTT archive (`parse_myfavett`: captions, no dates), and Instagram's saved_posts.json (`parse_instagram`: link, date, caption + hashtags; repairs Meta's Latin-1 mojibake). `merge_tiktok` joins official dates with archive captions. All return `SavedPost` (platform, post_id, link, saved_at, caption). `matching` keeps captions that mention the destination as typed (comma-split terms, words or inside hashtags), most recent first, capped at `MAX_MATCHING` (40).
 - TikTok captions come only from a MyFaveTT archive. TikTok oEmbed no longer returns title/author and the embed page has no caption; scraping video pages was rejected (ToS, speed, Cloud Run blocking). Favorites without a caption are skipped.
 - place_extraction.py: one structured-output call (flash-lite) per trip over the matching captions -> `CaptionPlace` (post_id, name, type, confidence); code drops low confidence and unknown post_ids.
-- geoapify.py: Geoapify Places (places of a category near a point) and geocoding (a place by name), the interest categories (`CATEGORIES`, with food kinds like `catering.restaurant.ramen`), and one-line descriptions (Wikidata's description when the place has a Wikidata id, else its kind and neighborhood: never made up).
-- subagents/places.py: things to do. Tools `find_saved_places`, `find_places`, `find_by_interest`, `find_top_sights` (only when nothing is named), `finish`. Tools build findings on `run.places` in code; `finish` hands them in (`stop_at_finish`), so the model never retypes data. The model's only jobs: clean up named places and map each interest to one `geoapify.CATEGORIES` key. One P fact per place (what it is, why it's there); saved-post facts cite the post link. Order: saved posts, named places, interests, top sights.
+- osm.py: things to do from OpenStreetMap, no key: Overpass (by tag near the center, or by name; disk cache, retries, a mirror, and a per-run `Breaker`), with Nominatim as the backup when Overpass is busy (adapted from Pam the Party Planner's `find_restaurants`). Interest categories in `CATEGORIES` (OSM tag, Nominatim phrase, religion filter; cuisine for food). One-line descriptions: Wikidata's when the place has a Wikidata id, else OSM's description tag, else its kind and neighborhood: never made up.
+- subagents/places.py: things to do. Tools `find_saved_places`, `find_places`, `find_by_interest`, `find_top_sights` (only when nothing is named), `finish`. Tools build findings on `run.places` in code; `finish` hands them in (`stop_at_finish`), so the model never retypes data. The model's only jobs: clean up named places and map each interest to one `osm.CATEGORIES` key. One P fact per place (what it is, why it's there); saved-post facts cite the post link. Order: saved posts, named places, interests, top sights.
 - app.py: `TripRun.saves` holds the traveler's saved posts; today only from `SAVES_DIR`. Upload in the UI and the sample export for graders are not built yet.
 
 - Places runs with the guide topic (things to do) and for every full briefing. The page shows every place under "Things to do" (`placesList` in index.html); the Writer picks 3 to 5 highlights (P facts are not all required).
-- Center of the destination: `holidays.lookup_city` (Nominatim, cached). If Geoapify fails once in a run, later lookups are skipped (`Lookups.error` on `TripRun.lookups`); saved places are still kept with their links. Saved places looked up per trip: at most 3 per post, 10 in all, most recent posts first (`_pick_saved`).
+- Center of the destination: `holidays.lookup_city` (Nominatim, cached). After one Overpass failure, a run's lookups go straight to Nominatim (`Lookups.overpass`); if both fail, later lookups are skipped (`Lookups.error`) and saved places are still kept with their links. Saved places looked up per trip: at most 3 per post, 10 in all, most recent posts first (`_pick_saved`).
 
 
-Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places (things to do, Geoapify) is on branch `tiktok-export-portion`. The Writer eval cases (evals/writer_cases.json) still use the old closure facts and need updating.
+Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places (things to do, OpenStreetMap) is on branch `tiktok-export-portion`. The Writer eval cases (evals/writer_cases.json) still use the old closure facts and need updating.
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
@@ -69,7 +68,7 @@ Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lea
 - Final models: gemini-3.5-flash for the Parser, Lead, and Writer; gemini-3.5-flash-lite for the four sub-agents (the same split as the class example and Person A's MLB project). Set models in one place in the code.
 - A single dev switch (e.g. a DEV_MODE environment variable) puts every agent on gemini-3.5-flash-lite while developing. Don't change the final models without asking.
 - Turn the dev switch off before evals and the demo: eval results reported in DESIGN.md must come from the final models.
-- During development, cache external API results (weather, rates, holidays, Wikivoyage, Geoapify), not model outputs.
+- During development, cache external API results (weather, rates, holidays, Wikivoyage, Overpass), not model outputs.
 - If a command or run fails, stop and report instead of re-running it repeatedly. (The app's own built-in retries, like the Writer's one retry, are fine.)
 
 ## Sessions
@@ -79,12 +78,12 @@ Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lea
 ## Stack
 Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Cloud Run.
 
-## Data sources (no API keys, except Geoapify's free key)
+## Data sources (no API keys)
 - Open-Meteo: forecast for trip days within the next 16 days, historical averages for later days. Attribution required.
 - Frankfurter (api.frankfurter.dev): exchange rates.
 - Nager.Date API v4: public holidays (handle regional holidays).
 - Wikivoyage MediaWiki API: guide text and the country's "Buy > Money" section for the Money sub-agent, fixed sections looked up by heading (no semantic RAG). Attribution required (CC BY-SA 4.0).
-- Geoapify Places and Geocoding APIs (key in `GEOAPIFY_API_KEY`; free plan 3,000 credits/day): things to do for the Places sub-agent. Data © OpenStreetMap contributors: credit it on the page. Wikidata (no key) gives one-line place descriptions.
+- OpenStreetMap Overpass API (things to do by tag or name near the center) with OSM Nominatim as the backup. No opening hours or holiday checks. Wikidata (no key) gives one-line place descriptions. Credit "© OpenStreetMap contributors" on the page.
 - Saved-post captions come from the exports themselves (Instagram's saved_posts.json, MyFaveTT archives), not from an API.
 - OSM Nominatim (holidays.lookup_region): the destination's ISO 3166-2 region, so a regional holiday says whether it reaches the destination. Follow the usage policy (https://operations.osmfoundation.org/policies/nominatim/): at most 1 request/s for the whole app, identifying User-Agent, cache results, light use, show "© OpenStreetMap contributors". Places reuses it for the destination's center (`lookup_city`).
 
@@ -98,5 +97,5 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 
 ## Ownership
 - Person A: Lead, Weather, Money, Guide, holidays, Writer.
-- Person B: repo and Cloud Run deploy, TikTok and Instagram export parsers, place extraction, Places sub-agent, Geoapify lookup.
+- Person B: repo and Cloud Run deploy, TikTok and Instagram export parsers, place extraction, Places sub-agent, OSM lookup.
 - Shared: data shapes between parts, web UI, README, evals, DESIGN.md (written by hand).

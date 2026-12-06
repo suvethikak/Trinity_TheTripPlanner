@@ -18,7 +18,7 @@ GROUPS = {
     "money": [Fact(id="M1", text="1 USD = 0.92 EUR on 2026-12-02.", source="Frankfurter"),
               Fact(id="M2", text="Cards are widely accepted.", source="https://en.wikivoyage.org/wiki/Germany#Buy")],
     "guide": [Fact(id="G1", text="The U-Bahn and S-Bahn cover the city.", source=WV)],
-    "places": [Fact(id="P1", text="Deutsches Museum: Science and technology museum in Munich.", source="Geoapify")],
+    "places": [Fact(id="P1", text="Deutsches Museum: Science and technology museum in Munich.", source="OpenStreetMap")],
 }
 GOOD = """## Weather
 

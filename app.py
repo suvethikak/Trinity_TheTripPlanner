@@ -55,7 +55,7 @@ class TripRun:
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
-    lookups: Lookups = field(default_factory=Lookups)  # Places: Geoapify failures, see subagents/places.py
+    lookups: Lookups = field(default_factory=Lookups)  # Places: map failures, see subagents/places.py
     tool_data: dict[str, dict] = field(default_factory=dict)  # each sub-agent tool's full data, see llm.keep_tool_data
     tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run

@@ -1,20 +1,21 @@
 """Places sub-agent (Person B): things to do at the destination, each with a one-line description.
 
-Where places come from (all looked up with Geoapify, geoapify.py):
+Where places come from (all looked up in OpenStreetMap, osm.py: Overpass, with Nominatim as the backup):
 - the traveler's saved TikTok and Instagram posts that mention the destination (code filters the
-  captions, one structured-output call names the places, Geoapify finds each by name),
+  captions, one structured-output call names the places, OSM finds each by name),
 - places the traveler named in the request,
-- one search per interest ("ramen" -> catering.restaurant.ramen),
+- one search per interest ("ramen" -> restaurants with cuisine=ramen),
 - a few well-known sights near the center, when the trip names no places and no interests.
 
 The model decides what to look up: it cleans up the place names the traveler wrote and maps each
-interest to one of geoapify.CATEGORIES. Code does everything else: the lookups, the descriptions,
+interest to one of osm.CATEGORIES. Code does everything else: the lookups, the descriptions,
 and the P facts. The tools collect places on the run (`run.places`), and calling `finish` makes
 them the agent's final output, so the model never retypes data it could get wrong.
 
-The destination's center comes from Nominatim (holidays.lookup_city, cached for the process). If
-Geoapify fails once in a run, later lookups don't try again (Lookups.error); saved places are
-still kept, with their post links, marked as not looked up.
+The destination's center comes from Nominatim (holidays.lookup_city, cached for the process). After
+one Overpass failure, a run's lookups go straight to Nominatim (Lookups.overpass); if both fail,
+later lookups don't try again (Lookups.error), and saved places are still kept, with their post
+links, marked as not looked up.
 """
 
 import json
@@ -22,8 +23,8 @@ from dataclasses import dataclass, field
 
 from agents import Agent, FunctionToolResult, ModelSettings, RunContextWrapper, ToolsToFinalOutputResult, function_tool
 
-import geoapify
 import holidays
+import osm
 import place_extraction
 import saved_posts
 from llm import SETTINGS, SUBAGENT_MODEL
@@ -37,9 +38,11 @@ MAX_PLACES_PER_POST = 3
 
 @dataclass
 class Lookups:
-    """A run's Places state the model never sees: the first Geoapify failure (later lookups are
-    skipped), whether a lookup came back empty because of it, and Wikidata ids by place id."""
+    """A run's Places state the model never sees: Overpass's first failure (later queries go to
+    Nominatim), the first failure of both (later lookups are skipped), whether a lookup came back
+    empty because of it, and Wikidata ids by place id."""
 
+    overpass: osm.Breaker = field(default_factory=osm.Breaker)
     error: str | None = None
     missed: bool = False
     wikidata: dict[str, str] = field(default_factory=dict)
@@ -73,29 +76,29 @@ def _findings(run) -> PlacesFindings:
 
 
 async def _center(run) -> tuple[float, float]:
-    """The destination's center (lat, lon). Raises GeoapifyError when it can't be found."""
+    """The destination's center (lat, lon). Raises osm.MapError when it can't be found."""
     try:
         city = await holidays.lookup_city(run.request.destination, run.request.country_code)
     except Exception as e:  # noqa: BLE001
-        raise geoapify.GeoapifyError(f"Could not find {run.request.destination} on the map") from e
+        raise osm.MapError(f"Could not find {run.request.destination} on the map") from e
     if not city or city["lat"] is None:
-        raise geoapify.GeoapifyError(f"Could not find {run.request.destination} on the map")
+        raise osm.MapError(f"Could not find {run.request.destination} on the map")
     return city["lat"], city["lon"]
 
 
 async def _lookup(run, call):
-    """Run one Geoapify lookup, unless one already failed this run. The first failure is kept."""
+    """Run one map lookup, unless one already failed this run. The first failure is kept."""
     if run.lookups.error:
-        raise geoapify.GeoapifyError(run.lookups.error)
+        raise osm.MapError(run.lookups.error)
     try:
         return await call()
-    except geoapify.GeoapifyError as e:
+    except osm.MapError as e:
         run.lookups.error = run.lookups.error or str(e)
         raise
 
 
 def _add(run, props: dict, why: str | None = None, post: saved_posts.SavedPost | None = None) -> dict:
-    """Add one Geoapify place (once per place id or name). Returns a short summary for the model.
+    """Add one OSM place (once per place id or name). Returns a short summary for the model.
     With a saved post, the place is credited to that post's platform and link."""
     found = _findings(run)
     place_id = props.get("place_id")
@@ -103,13 +106,13 @@ def _add(run, props: dict, why: str | None = None, post: saved_posts.SavedPost |
     known = next((p for p in found.places if (p.place_id or p.name.casefold()) == key), None)
     if known is None:
         known = Place(name=props["name"], city=run.request.destination, country=run.request.country,
-                      type=geoapify.kind_of(props), description=geoapify.describe(props), why=why,
+                      type=osm.kind_of(props), description=osm.describe(props, city=run.request.destination), why=why,
                       source=post.platform if post else "request", address=props.get("formatted"),
                       lat=props.get("lat"), lon=props.get("lon"), place_id=place_id,
                       tiktok_url=post.link if post and post.platform == "tiktok" else None,
                       instagram_url=post.link if post and post.platform == "instagram" else None)
         found.places.append(known)
-        if place_id and (qid := geoapify.wikidata_id(props)):
+        if place_id and (qid := osm.wikidata_id(props)):
             run.lookups.wikidata[place_id] = qid
     return {"name": known.name, "type": known.type}
 
@@ -119,16 +122,16 @@ async def _describe(run) -> None:
     wanted = {pid: qid for pid, qid in run.lookups.wikidata.items()}
     if not wanted:
         return
-    texts = await geoapify.wikidata_descriptions(list(wanted.values()))
+    texts = await osm.wikidata_descriptions(list(wanted.values()))
     for place in _findings(run).places:
         qid = wanted.get(place.place_id)
         if qid in texts:
-            place.description = geoapify.describe({}, texts[qid])
+            place.description = osm.describe({}, texts[qid])
     run.lookups.wikidata.clear()
 
 
 def _keep_unlooked(run, name: str, kind: str, post: saved_posts.SavedPost) -> None:
-    """A saved post's place Geoapify could not look up: kept with its link (place_id None)."""
+    """A saved post's place the map could not look up: kept with its link (place_id None)."""
     found = _findings(run)
     if all(p.name.casefold() != name.casefold() for p in found.places):
         found.places.append(Place(name=name, city=run.request.destination, country=run.request.country, type=kind,
@@ -147,15 +150,15 @@ async def find_places(ctx: RunContextWrapper, names: list[str]) -> str:
     names = [n for n in dict.fromkeys(_clean(n) for n in names) if n]
     try:
         lat, lon = await _center(run)
-        matches = await _lookup(run, lambda: geoapify.by_names(names, lat, lon))
-    except geoapify.GeoapifyError as e:
+        matches = await _lookup(run, lambda: osm.by_names(names, lat, lon, run.lookups.overpass))
+    except osm.MapError as e:
         run.lookups.missed = True
         return f"{e}. Don't retry; call finish."
     found, missing = [], []
     for name, props in matches.items():
         if props is None:
             missing.append(name)
-            _findings(run).facts.append(Fact(id="", text=f"{name} was not found near {run.request.destination}.", source=geoapify.SOURCE))
+            _findings(run).facts.append(Fact(id="", text=f"{name} was not found near {run.request.destination}.", source=osm.SOURCE))
         else:
             found.append(_add(run, props, why="You named it"))
     await _describe(run)
@@ -169,20 +172,20 @@ async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str,
     Args:
         interest: The interest as the traveler wrote it, e.g. "good bakeries".
         category: The closest category, exactly one of: sights, attraction, viewpoint, museum, gallery, theatre, cinema, zoo, aquarium, theme_park, temple, shrine, church, place_of_worship, castle, monument, ruins, unesco, restaurant, fast_food, cafe, bar, pub, ice_cream, bakery, marketplace, mall, bookshop, park, garden, public_bath, hot_spring, beach, mountain.
-        cuisine: Only for restaurant, fast_food, or cafe: a kind of food such as "ramen", "sushi", "pizza", "coffee". Leave out otherwise.
+        cuisine: Only for restaurant, fast_food, or cafe: an OSM cuisine value such as "ramen", "sushi", "pizza", "coffee_shop". Leave out otherwise.
     """
     run = ctx.context
-    if category not in geoapify.CATEGORIES:
-        return f"Unknown category {category!r}. Use one of: {', '.join(geoapify.CATEGORIES)}."
+    if category not in osm.CATEGORIES:
+        return f"Unknown category {category!r}. Use one of: {', '.join(osm.CATEGORIES)}."
     try:
         lat, lon = await _center(run)
-        found = await _lookup(run, lambda: geoapify.nearby(geoapify.category_for(category, cuisine), lat, lon))
-    except geoapify.GeoapifyError as e:
+        found = await _lookup(run, lambda: osm.nearby(category, lat, lon, cuisine, run.lookups.overpass))
+    except osm.MapError as e:
         run.lookups.missed = True
         return f"{e}. Don't retry; call finish."
     if not found:
         _findings(run).facts.append(Fact(id="", text=f"No {category.replace('_', ' ')} places for \"{interest}\" were found near the center of {run.request.destination}.",
-                                         source=geoapify.SOURCE))
+                                         source=osm.SOURCE))
     added = [_add(run, p, why=f'Matches "{interest}"') for p in found]
     await _describe(run)
     return json.dumps({"interest": interest, "found": added})
@@ -194,8 +197,8 @@ async def find_top_sights(ctx: RunContextWrapper) -> str:
     run = ctx.context
     try:
         lat, lon = await _center(run)
-        found = await _lookup(run, lambda: geoapify.nearby(geoapify.TOP_SIGHT_CATEGORIES, lat, lon, limit=geoapify.TOP_SIGHTS))
-    except geoapify.GeoapifyError as e:
+        found = await _lookup(run, lambda: osm.top_sights(lat, lon, run.lookups.overpass))
+    except osm.MapError as e:
         run.lookups.missed = True
         return f"{e}. Don't retry; call finish."
     added = [_add(run, p, why="A well-known sight") for p in found]
@@ -224,8 +227,8 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
     names = [_clean(p.name) for p in extracted]
     try:
         lat, lon = await _center(run)
-        matches = await _lookup(run, lambda: geoapify.by_names(list(dict.fromkeys(names)), lat, lon))
-    except geoapify.GeoapifyError as e:  # keep the places with their links, not looked up
+        matches = await _lookup(run, lambda: osm.by_names(list(dict.fromkeys(names)), lat, lon, run.lookups.overpass))
+    except osm.MapError as e:  # keep the places with their links, not looked up
         for place in extracted:
             _keep_unlooked(run, place.name, place.type, by_id[place.post_id])
         return json.dumps({**stats, "error": str(e), "kept": [p.name for p in extracted]}) + " Don't retry; call finish."
@@ -255,7 +258,7 @@ def place_fact(place: Place) -> str:
     link = place.tiktok_url or place.instagram_url
     origin = f" From the traveler's saved {PLATFORM_NAMES[place.source]} post." if link else ""
     if place.place_id is None:
-        return f"{place.name} ({place.type}) could not be looked up: Geoapify could not be reached.{origin}"
+        return f"{place.name} ({place.type}) could not be looked up: OpenStreetMap could not be reached.{origin}"
     why = f" {place.why}." if place.why and not link and place.why != "You named it" else ""
     return f"{place.name}: {(place.description or place.type).rstrip('.')}.{why}{origin}"
 
@@ -275,9 +278,9 @@ def _number_facts(run) -> PlacesFindings:
     found.places.sort(key=_rank)  # stable: each tool's own order stays
     facts = [f for f in found.facts if f.id == ""]
     if run.lookups.missed:
-        facts.insert(0, Fact(id="", text="Geoapify could not be reached, so some places could not be looked up.", source=geoapify.SOURCE))
+        facts.insert(0, Fact(id="", text="OpenStreetMap could not be reached, so some places could not be looked up.", source=osm.SOURCE))
     for place in found.places:
-        facts.append(Fact(id="", text=place_fact(place), source=place.tiktok_url or place.instagram_url or geoapify.SOURCE))
+        facts.append(Fact(id="", text=place_fact(place), source=place.tiktok_url or place.instagram_url or osm.SOURCE))
     found.facts = [f.model_copy(update={"id": f"P{i}"}) for i, f in enumerate(facts, 1)]
     return found
 

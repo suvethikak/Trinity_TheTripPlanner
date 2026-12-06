@@ -77,7 +77,7 @@ class Place(BaseModel):
     address: str | None = None
     lat: float | None = None
     lon: float | None = None
-    place_id: str | None = Field(default=None, description="Geoapify place id; None when it could not be looked up")
+    place_id: str | None = Field(default=None, description="OSM id, e.g. 'node/123'; None when it could not be looked up")
     tiktok_url: str | None = None
     instagram_url: str | None = None
 
