@@ -606,6 +606,10 @@
                 --stripe: #b45309;
                 --tint: #fff6e6;
             }
+            .block-todo {
+                --stripe: #be185d;
+                --tint: #fdf0f6;
+            }
             .block-money {
                 --stripe: #15803d;
                 --tint: #edf8f0;
@@ -763,10 +767,6 @@
             }
             .hol-list li.grey {
                 color: #6b6b6b;
-            }
-            .places-head {
-                margin-top: 1rem;
-                font-size: 0.95rem;
             }
             .place-list {
                 list-style: none;
@@ -1364,15 +1364,18 @@
             const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null };
             const charts = [];
 
-            const TOPIC_ORDER = ["weather", "holidays", "money", "guide"];
+            // "todo" (Things to do) is not a request topic: Places runs with the guide topic
+            const TOPIC_ORDER = ["weather", "holidays", "todo", "money", "guide"];
             const HEADINGS = {
                 weather: "Weather",
-                holidays: "Holidays and your places",
+                holidays: "Holidays",
+                todo: "Things to do",
                 money: "Money",
                 guide: "Getting around and local tips",
             };
-            const HEADING_ICONS = { weather: "sun", holidays: "calendar", money: "wallet", guide: "compass" };
-            const SLOT = { weather: "weather", holidays: "places", money: "money", guide: "guide" };
+            const HEADING_ICONS = { weather: "sun", holidays: "calendar", todo: "pin", money: "wallet", guide: "compass" };
+            const SLOT = { weather: "weather", todo: "places", money: "money", guide: "guide" };
+            const shownTopics = (topics) => TOPIC_ORDER.filter((t) => topics.includes(t === "todo" ? "guide" : t));
 
             const esc = (s) =>
                 String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -1751,10 +1754,7 @@
             function holidayCards(f) {
                 const box = el("div");
                 // No holidays: no calendar and no line of our own (the briefing text says so)
-                if (!f.holidays.length) {
-                    box.appendChild(placesNote(f));
-                    return box;
-                }
+                if (!f.holidays.length) return box;
                 const r = f.request;
                 const byDate = {};
                 for (const h of f.holidays) (byDate[h.date] ||= []).push(h);
@@ -1784,47 +1784,36 @@
                 const list = el("ul", "hol-list");
                 for (const h of f.holidays) {
                     let note = "";
-                    if (h.badge === "closures") note = `<span class="tag closed">Closures likely</span> ${esc(h.closed_places.join(", "))}`;
-                    else if (h.badge === "maybe") note = "Some places may close.";
+                    if (h.scope === "national" || h.reaches_destination === true) note = "";
                     else if (h.reaches_destination === false) note = `Not observed in ${esc(h.destination_region || "your destination's region")}.`;
                     else note = "Regional holiday: may not apply at your destination.";
                     const scope = h.scope === "national" ? "national" : "regional";
                     list.appendChild(el("li", grey(h) ? "grey" : "", `<b>${esc(longDay(h.date))}</b>: ${esc(h.name)} (${scope}). ${note}`));
                 }
                 box.appendChild(list);
-                box.appendChild(placesNote(f));
                 return box;
             }
 
-            // Places: every place it found, as a list, whatever the Writer chose to mention
-            function placesNote(f) {
-                if (f.places === null)
-                    return f.request.topics.includes("holidays") && !state.done
-                        ? el("p", "loading", "Checking your places...")
-                        : el("span");
-                if (!f.places.places.length) return el("p", "hint muted", "No places found for this trip.");
-                return placesList(f);
-            }
-
+            // --- Things to do: every place Places found, with its description and why it's here ---
             function placesList(f) {
-                const box = el("div", "places");
-                box.appendChild(el("h4", "places-head", "Your places"));
+                const places = f.places.places;
+                if (!places.length) return el("p", "hint muted", "No places came back for this trip.");
                 const list = el("ul", "place-list");
-                const word = { closed: "Closed", open: "Open", unknown: "Hours unknown" };
-                for (const p of f.places.places) {
-                    const rows = f.places.closures.filter((c) => c.place === p.name);
-                    const bits = [];
-                    if (p.tiktok_url || p.instagram_url)
-                        bits.push(`From your <a href="${esc(p.tiktok_url || p.instagram_url)}" target="_blank" rel="noopener">${p.tiktok_url ? "TikTok" : "Instagram"} save</a>`);
-                    else if (p.why) bits.push(esc(p.why));
-                    if (rows.length)
-                        bits.push(rows.map((c) => `<span class="tag ${c.status === "closed" ? "closed" : ""}">${word[c.status]}</span> ${esc(longDay(c.holiday_date, false))}`).join(", "));
-                    else if (!p.osm_id) bits.push("Not looked up: the map was unreachable");
-                    else if (p.hours) bits.push(`Hours: ${esc(p.hours)}`);
-                    else bits.push("No hours listed");
-                    list.appendChild(el("li", "", `<b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${bits.join(" · ")}`));
+                for (const p of places) {
+                    const link = p.tiktok_url || p.instagram_url;
+                    const why = link
+                        ? `From your <a href="${esc(link)}" target="_blank" rel="noopener">${p.tiktok_url ? "TikTok" : "Instagram"} save</a>`
+                        : p.why && p.why !== "You named it" ? esc(p.why) : p.why ? "You named it" : "";
+                    const map = p.lat != null
+                        ? ` · <a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener">Map</a>`
+                        : "";
+                    const about = p.place_id ? esc(p.description || p.type) : "Couldn't be looked up right now.";
+                    list.appendChild(el("li", "", `<b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${about}` +
+                        (why || map ? `<br><span class="muted">${why}${map}</span>` : "")));
                 }
+                const box = el("div");
                 box.appendChild(list);
+                box.appendChild(el("p", "chart-note", "Places from Geoapify, © OpenStreetMap contributors."));
                 return box;
             }
 
@@ -1871,6 +1860,7 @@
                 const slot = SLOT[topic];
                 if (topic === "holidays") return holidayCards(f);
                 const data = f[slot];
+                if (topic === "todo" && data != null) return placesList(f);
                 if (data == null)
                     return el("p", "loading", state.done ? "No findings came back." : `Waiting for the ${slot[0].toUpperCase() + slot.slice(1)} agent...`);
                 if (topic === "weather") return weatherCards(data);
@@ -1900,7 +1890,7 @@
 
                 const box = $("sections");
                 box.replaceChildren();
-                for (const topic of TOPIC_ORDER.filter((t) => f.request.topics.includes(t))) {
+                for (const topic of shownTopics(f.request.topics)) {
                     const block = el("section", `block block-${topic}`);
                     block.setAttribute("aria-label", HEADINGS[topic]);
                     if (focused) {

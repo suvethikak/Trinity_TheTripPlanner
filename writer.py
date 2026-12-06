@@ -21,13 +21,14 @@ from schemas import Fact, TripRequest
 # The briefing's parts, in order: findings group -> (ID prefix, section heading).
 PARTS = {
     "weather": ("W", "Weather"),
-    "holidays": ("H", "Holidays and your places"),
-    "places": ("P", "Holidays and your places"),
+    "holidays": ("H", "Holidays"),
+    "places": ("P", "Things to do"),
     "money": ("M", "Money"),
     "guide": ("G", "Getting around and local tips"),
 }
-# Every fact of these groups must be in the briefing: the weather, and any holiday or closure.
-ALL_REQUIRED = ("W", "H", "P")
+# Every fact of these groups must be in the briefing: the weather and the holidays. (Places' things to
+# do are listed on the page, so the Writer picks a few.)
+ALL_REQUIRED = ("W", "H")
 # And these single facts: the exchange rate, and the guide's note or top fact.
 REQUIRED_IDS = ("M1", "G1")
 
@@ -48,25 +49,27 @@ RULES = """\
   "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
 - Copy numbers and dates from the facts exactly, with their units (write temperatures as the
   facts do, e.g. "17.3°C (63°F)"). Do no arithmetic and no unit conversions, and add nothing
-  from general knowledge. Weather from past years' averages is not a forecast: never call it one.
-- Say which holiday closes which place, and say when a place's hours are unknown."""
+  from general knowledge. Weather from past years' averages is not a forecast: never call it one."""
 
 # What the planner can do, for a question it can't answer (booking a hotel, say)
 CAN_DO = ("I can't help with that here. I can answer questions about this trip's weather, public "
-          "holidays, exchange rate and money tips, and getting around and local customs.")
+          "holidays, things to do, exchange rate and money tips, and getting around and local customs.")
 
 FULL = f"""\
 Write a short trip briefing in markdown from the facts you're given, and nothing else.
 
 - Use these sections, in this order, and leave out a section only when it has no facts:
-  ## Weather, ## Holidays and your places, ## Money, ## Getting around and local tips.
+  ## Weather, ## Holidays, ## Things to do, ## Money, ## Getting around and local tips.
   No introduction or summary: start with ## Weather.
 - Short bullets, one or two sentences each. State each fact once in the whole briefing.
-- Use every Weather fact, every holiday (H) and places (P) fact, M1 (the exchange rate), G1, and at
+- Use every Weather fact, every holiday (H) fact, M1 (the exchange rate), G1, and at
   least one more Guide fact. G1 is the guide's top fact, or its note that the guide is general
   advice for the whole country, not the city; a Guide fact may also say it is country-wide advice.
   Keep that meaning plain. Answer the traveler's questions from the facts: a question about clothes
-  is answered by the temperatures, one about a place by its holiday hours.
+  is answered by the temperatures.
+- Under ## Things to do, give 3 to 5 highlights from the Places (P) facts, one bullet each, with
+  what the place is. Put places from the traveler's saved posts and places they named first. The
+  page lists every place below the briefing.
 - Under ## Getting around and local tips, give only 2 or 3 key points: G1 and the one or two
   most useful other Guide facts. The page lists every guide tip in cards below the briefing.
 {RULES}"""
@@ -84,7 +87,7 @@ and nothing else: the facts were gathered for this question.
   money is answered by the fact that converts it.
 - If no fact answers the question, say so plainly in one sentence with no citation, such as
   "I don't have data on hotel prices." If the question isn't about the trip's weather, holidays,
-  money, or getting around (booking a hotel, flights), say only this, with no citation:
+  things to do, money, or getting around (booking a hotel, flights), say only this, with no citation:
   "{CAN_DO}"
 {RULES}"""
 
@@ -364,12 +367,12 @@ async def write_briefing(request: TripRequest, groups: dict[str, list[Fact] | No
 
 def groups_of(run) -> dict[str, list[Fact] | None]:
     """A TripRun's facts by group, only for the topics its request asks about (all of them for a full
-    briefing). None for a sub-agent that returned nothing. Holidays and places share the holidays topic."""
+    briefing). None for a sub-agent that returned nothing. Places (things to do) go with the guide topic."""
     topics = run.request.topics
     groups = {}
     if "holidays" in topics:
         groups["holidays"] = run.holiday_facts
-    for name, topic in (("weather", "weather"), ("money", "money"), ("guide", "guide"), ("places", "holidays")):
+    for name, topic in (("weather", "weather"), ("money", "money"), ("guide", "guide"), ("places", "guide")):
         if topic in topics:
             findings = getattr(run, name)
             groups[name] = findings.facts if findings else None

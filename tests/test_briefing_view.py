@@ -5,7 +5,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import app
-from schemas import (ClosureStatus, Fact, GuideFindings, Holiday, MoneyFindings, Place, PlacesFindings, RatePoint,
+from schemas import (Fact, GuideFindings, Holiday, MoneyFindings, Place, PlacesFindings, RatePoint,
                      RateTrend, TripRequest, WeatherDay, WeatherFindings)
 from subagents.guide import guide_group, guide_groups
 from subagents.money import local_amounts
@@ -56,9 +56,9 @@ def test_guide_groups_keep_card_order_and_skip_notes():
 
 
 def test_writer_headings_split_into_topics():
-    cited = ("## Weather\n\n- Cold {W1}.\n\n## Holidays and your places\n\n- Christmas {H1}.\n\n## Money\n\n"
-             "- Rate {M1}.\n\n## Getting around and local tips\n\n- Trains {G1}.\n\n## Odd\n\n- x")
-    assert app.split_sections(cited) == {"weather": "- Cold {W1}.", "holidays": "- Christmas {H1}.",
+    cited = ("## Weather\n\n- Cold {W1}.\n\n## Holidays\n\n- Christmas {H1}.\n\n## Things to do\n\n- Museum {P1}.\n\n"
+             "## Money\n\n- Rate {M1}.\n\n## Getting around and local tips\n\n- Trains {G1}.\n\n## Odd\n\n- x")
+    assert app.split_sections(cited) == {"weather": "- Cold {W1}.", "holidays": "- Christmas {H1}.", "todo": "- Museum {P1}.",
                                          "money": "- Rate {M1}.", "guide": "- Trains {G1}.", "other": "## Odd\n\n- x"}
 
 
@@ -73,24 +73,19 @@ def test_local_amounts_suit_the_currency():
     assert local_amounts(None) == []
 
 
-# --- Holiday badges: closures only when Places reports one ---
-
 def holiday(d, scope="national", reaches=None):
     return Holiday(date=d, name="h", scope=scope, regions=[] if scope == "national" else ["DE-BY"],
                    reaches_destination=reaches)
 
 
-def test_closures_badge_only_for_a_closed_place():
-    closures = [ClosureStatus(place="Museum", holiday_date=XMAS, status="closed"),
-                ClosureStatus(place="Cafe", holiday_date=BOXING, status="unknown")]
-    assert app.holiday_badge(holiday(XMAS), closures) == ("closures", ["Museum"])
-    assert app.holiday_badge(holiday(BOXING), closures) == ("maybe", [])  # unknown is not closed
+# --- Which sub-agents a request sends ---
 
-
-def test_regional_holidays_badge_by_reach():
-    assert app.holiday_badge(holiday(XMAS, "regional", True), []) == ("maybe", [])
-    assert app.holiday_badge(holiday(XMAS, "regional", False), []) == (None, [])
-    assert app.holiday_badge(holiday(XMAS, "regional", None), []) == (None, [])
+def test_guide_topic_sends_guide_and_places():
+    run, _ = trip()
+    assert app.wanted(run.request) == ["weather", "money", "guide", "places"]  # full
+    focused = run.request.model_copy(update={"scope": "focused", "topics": ["guide"]})
+    assert app.wanted(focused) == ["guide", "places"]
+    assert app.wanted(focused.model_copy(update={"topics": ["holidays"]})) == []  # holidays come from code
 
 
 # --- The payload ---
@@ -113,7 +108,7 @@ def test_payload_before_any_subagent():
     assert payload["request"]["start_date"] == "2026-12-24" and payload["called"] == []
     assert payload["weather"] is None and payload["money"] is None and payload["guide"] is None
     assert payload["places"] is None and list(payload["facts"]) == ["H1"]
-    assert [h["badge"] for h in payload["holidays"]] == ["maybe", "maybe"]
+    assert [h["date"] for h in payload["holidays"]] == ["2026-12-25", "2026-12-26"]
 
 
 def test_payload_with_every_finding():
@@ -127,10 +122,9 @@ def test_payload_with_every_finding():
         guide=GuideFindings(facts=[Fact(id="G1", text="Country note", source="WV", topic="note", country_wide=True),
                                    Fact(id="G2", text="U-Bahn", source="WV", topic="Get around")]),
         places=PlacesFindings(places=[Place(name="Museum", city="Munich", country="Germany", type="museum",
-                                            source="request")],
-                              closures=[ClosureStatus(place="Museum", holiday_date=XMAS, status="closed",
-                                                      evidence="PH off")],
-                              facts=[Fact(id="P1", text="Museum closed on Christmas", source="OSM")]))
+                                            description="Art museum in Maxvorstadt", why="A well-known sight",
+                                            source="request", place_id="g1")],
+                              facts=[Fact(id="P1", text="Museum: Art museum in Maxvorstadt.", source="Geoapify")]))
     payload = json.loads(json.dumps(app.findings_payload(run)))  # what the page gets: plain JSON
     assert set(payload) == {"request", "called", "holidays", "weather", "money", "guide", "places", "facts"}
     assert list(payload["facts"]) == ["W1", "H1", "P1", "M1", "M2", "G1", "G2"]  # briefing order
@@ -141,9 +135,8 @@ def test_payload_with_every_finding():
     assert money["trend"]["change_percent"] == 3.1 and len(money["trend"]["series"]) == 2
     assert money["local_amounts"] == [10, 50, 100]
     assert payload["guide"] == {"groups": [{"name": "Getting around", "facts": ["G2"]}], "notes": ["G1"]}
-    assert payload["places"]["closures"][0]["status"] == "closed"
-    xmas, boxing = payload["holidays"]
-    assert (xmas["badge"], xmas["closed_places"]) == ("closures", ["Museum"]) and boxing["badge"] == "maybe"
+    assert payload["places"]["places"][0]["description"] == "Art museum in Maxvorstadt"
+    assert payload["places"]["places"][0]["why"] == "A well-known sight"
 
 
 def test_payload_facts_cover_only_the_asked_topics():

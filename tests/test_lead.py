@@ -4,7 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from app import TripRun, lead, lead_instructions
-from schemas import Holiday, TripRequest
+from schemas import TripRequest
 from subagents.weather import weather_mode
 
 TODAY = date(2026, 12, 3)  # the 16-day forecast runs through 2026-12-18
@@ -45,12 +45,11 @@ def test_mixed_trip_keeps_the_two_apart():
     assert "up to 2026-12-18" in text and "apart" in text
 
 
-def test_holidays_change_the_places_brief():
-    none = instructions(date(2026, 12, 5), date(2026, 12, 8))
-    assert "No public holidays" in none
-    xmas = Holiday(date=date(2026, 12, 25), name="Christmas Day", scope="national")
-    some = instructions(date(2026, 12, 20), date(2026, 12, 27), [xmas])
-    assert "2026-12-25 (Christmas Day)" in some and "No public holidays" not in some
+def test_places_brief_names_the_places_and_interests():
+    plain = instructions(date(2026, 12, 5), date(2026, 12, 8))
+    assert "saved posts and a few well-known sights" in plain
+    named = instructions(date(2026, 12, 5), date(2026, 12, 8), places=["Fushimi Inari"], interests=["ramen"])
+    assert "these places: Fushimi Inari and these interests: ramen" in named
 
 
 def test_full_briefing_fans_out_to_all_four():
@@ -59,9 +58,14 @@ def test_full_briefing_fans_out_to_all_four():
 
 
 def test_focused_question_calls_only_its_subagent():
-    text = instructions(date(2026, 12, 5), date(2026, 12, 8), scope="focused", topics=["holidays"])
-    assert "only places can answer. Call places once" in text and "no other tool" in text
-    assert "Places:" in text and "Weather:" not in text
+    text = instructions(date(2026, 12, 5), date(2026, 12, 8), scope="focused", topics=["money"])
+    assert "only money can answer. Call money once" in text and "no other tool" in text
+    assert "Places:" not in text and "Weather:" not in text
+
+
+def test_guide_question_sends_guide_and_places():
+    text = instructions(date(2026, 12, 5), date(2026, 12, 8), scope="focused", topics=["guide"])
+    assert "only guide and places can answer" in text and "Places:" in text
 
 
 def test_focused_question_with_two_topics_still_runs_in_parallel():

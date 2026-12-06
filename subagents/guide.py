@@ -95,6 +95,8 @@ async def _fetch_guide_sections(destination: str, country: str) -> dict:
     city = None
     if destination.strip().lower() != country.strip().lower():
         city = await _article(destination)
+        if city is None and "," in destination:  # "Kyoto, Japan": the article is "Kyoto"
+            city = await _article(destination.split(",")[0].strip())
         if city is None:
             notes.append(f"Wikivoyage has no article named {destination}, so this guide is general advice for "
                          f"{country} as a whole, not {destination} specifically.")

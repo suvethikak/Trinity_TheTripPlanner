@@ -18,15 +18,19 @@ GROUPS = {
     "money": [Fact(id="M1", text="1 USD = 0.92 EUR on 2026-12-02.", source="Frankfurter"),
               Fact(id="M2", text="Cards are widely accepted.", source="https://en.wikivoyage.org/wiki/Germany#Buy")],
     "guide": [Fact(id="G1", text="The U-Bahn and S-Bahn cover the city.", source=WV)],
-    "places": [Fact(id="P1", text="Deutsches Museum is closed on 2026-12-25 (PH off).", source="OpenStreetMap")],
+    "places": [Fact(id="P1", text="Deutsches Museum: Science and technology museum in Munich.", source="Geoapify")],
 }
 GOOD = """## Weather
 
 - Highs of 2.4 to 5.1°C with 3.2 mm of rain {W1}.
 
-## Holidays and your places
+## Holidays
 
-- 2026-12-25 is Christmas Day {H1}. The Deutsches Museum is closed that day {P1}.
+- 2026-12-25 is Christmas Day {H1}.
+
+## Things to do
+
+- The Deutsches Museum is a science and technology museum {P1}.
 
 ## Money
 
@@ -91,11 +95,10 @@ def test_render_notes_missing_findings():
 def test_repair_drops_bad_sentences_and_adds_missing_facts():
     out = writer.Briefing(markdown="")
     text = GOOD.replace("- Highs of 2.4 to 5.1°C with 3.2 mm of rain {W1}.", "- Expect 40 mm of rain {W1}.")
-    text = text.replace(" The Deutsches Museum is closed that day {P1}.", "")
+    text = text.replace("- The Deutsches Museum is a science and technology museum {P1}.", "")
     fixed = writer.repair(text, book(), REQ, out)
     assert "40 mm" not in fixed
-    assert out.added == ["W1", "P1"]
-    assert "Deutsches Museum is closed on 2026-12-25 (PH off) {P1}." in fixed
+    assert out.added == ["W1"]  # places are optional highlights: the page lists them all
     assert writer.check(fixed, book(), REQ) == []
     assert fixed.index("{W1}") < fixed.index("## Holidays")
 
@@ -121,7 +124,7 @@ def test_one_retry_with_the_problems(monkeypatch):
     bad = GOOD.split("## Holidays")[0] + "## Money\n\n- 1 USD = 0.92 EUR {M1}.\n\n## Getting around\n\n- Trams {G1}."
     out, prompts = run_with([bad, GOOD], monkeypatch)
     assert len(prompts) == 2
-    assert "H1 is missing" in prompts[1] and "P1 is missing" in prompts[1]
+    assert "H1 is missing" in prompts[1] and "P1 is missing" not in prompts[1]
     assert out.final_problems == [] and out.added == []
 
 
@@ -169,8 +172,8 @@ def test_html_entities_are_unescaped():
 # --- Focused questions: a short answer, no headings, facts only from the topics asked ---
 
 SHORT = REQ.model_copy(update={"scope": "focused", "topics": ["holidays"], "request_text": "Any holidays?"})
-HOLIDAY_GROUPS = {"holidays": GROUPS["holidays"], "places": GROUPS["places"]}
-ANSWER = ("Yes: 2026-12-25 is Christmas Day {H1}. The Deutsches Museum is closed that day {P1}.")
+HOLIDAY_GROUPS = {"holidays": GROUPS["holidays"]}
+ANSWER = "Yes: 2026-12-25 is Christmas Day {H1}."
 
 
 def test_writer_instructions_follow_the_scope():
@@ -183,13 +186,13 @@ def test_writer_instructions_follow_the_scope():
 def test_short_answer_needs_only_the_facts_of_its_topics():
     book = writer.fact_book(HOLIDAY_GROUPS)
     assert writer.check(ANSWER, book, SHORT) == []  # no M1 or G1 needed: Money and Guide did not run
-    assert writer.check("Yes, one {P1}.", book, SHORT) == []  # a short answer uses only what it needs
+    assert writer.check("Yes, Christmas {H1}.", book, SHORT) == []  # a short answer uses only what it needs
     assert writer.check(writer.CAN_DO, book, SHORT) == []  # an off-topic ask: no citations
 
 
 def test_short_answer_has_no_headings():
     book = writer.fact_book(HOLIDAY_GROUPS)
-    problems = writer.check("## Holidays and your places\n\n" + ANSWER, book, SHORT)
+    problems = writer.check("## Holidays\n\n" + ANSWER, book, SHORT)
     assert any("Remove the heading" in p for p in problems)
     out = writer.Briefing(markdown="")
     fixed = writer.repair("## Holidays\n\nIt is Christmas Day {H1}.", book, SHORT, out)
@@ -207,17 +210,17 @@ def test_groups_of_follows_the_topics():
     find = lambda *ids: SimpleNamespace(facts=[Fact(id=i, text="t", source="s") for i in ids])
     run = SimpleNamespace(request=SHORT, holiday_facts=GROUPS["holidays"], weather=find("W1"), money=None,
                           guide=None, places=find("P1"))
-    assert sorted(writer.groups_of(run)) == ["holidays", "places"]
+    assert sorted(writer.groups_of(run)) == ["holidays"]  # places go with the guide topic
     run.request = REQ
     assert writer.groups_of(run)["money"] is None and sorted(writer.groups_of(run)) == sorted(writer.PARTS)
 
 
 def test_empty_places_is_left_out_of_the_prompt():
-    # Places ran and found nothing: no Places line for the Writer to echo, and no P facts required
+    # Places ran and found nothing: no Places line for the Writer to echo
     groups = {**GROUPS, "places": []}
     prompt = writer.writer_prompt(REQ, groups)
     assert "Places" not in prompt and "No findings." not in prompt and "H1:" in prompt
-    draft = GOOD.replace(" The Deutsches Museum is closed that day {P1}.", "")
+    draft = GOOD.replace("## Things to do\n\n- The Deutsches Museum is a science and technology museum {P1}.\n\n", "")
     assert writer.check(draft, writer.fact_book(groups), REQ) == []
     # A sub-agent that returned nothing still gets the "No findings." line
     assert "No findings." in writer.writer_prompt(REQ, {**GROUPS, "money": None})

@@ -50,14 +50,13 @@ Read a traveler's form and free-text request. Today is {today.isoformat()} ({tod
 - scope and topics: how much the traveler wants to know.
   - "focused" when the request only asks one or two specific questions ("Any holidays?", "Will it
     rain and do I need cash?"). topics are the ones those questions need: weather (rain,
-    temperature, clothes, packing), holidays (public holidays, whether places are open or closed),
-    money (exchange rate, cash, cards, tipping), guide (getting around, food, safety, local tips).
+    temperature, clothes, packing), holidays (public holidays), money (exchange rate, cash, cards,
+    tipping), guide (things to do, places to visit, getting around, food, safety, local tips).
   - "full" for anything else: help planning, a general briefing, interests or places to visit,
     or no request text at all. A request that names interests is always full, even if it also asks a
     question ("I want to visit Nishiki Market and I love food. What will the weather be?"):
-    statements can ask for information too. So is one that names places, unless it asks whether
-    they are open ("Will Fushimi Inari be open on New Year's Day?" is focused on holidays). Leave
-    topics empty for full.
+    statements can ask for information too. So is one that names places to visit. Leave topics
+    empty for full.
   - A request for something none of the four topics covers (booking a hotel or a flight) is
     focused with no topics.
 - current_trip, when given: the request is a follow-up question about that trip. Keep its
@@ -82,10 +81,9 @@ def _code(value: str | None) -> str:
 def scope_of(parsed: ParsedRequest, request_text: str) -> tuple[str, list[str]]:
     """The Parser's scope, checked: full (every topic) unless a focused request names some but not all
     topics. An empty request is always full: there is no question to focus on. So is one that names
-    interests, or places outside a holidays question: the traveler is planning a trip, not asking one
-    quick question. A holidays question is about whether places are open, so its places keep it short."""
+    interests or places: the traveler is planning a trip, not asking one quick question."""
     topics = [t for t in TOPICS if t in parsed.topics]
-    planning = parsed.interests or (parsed.places and "holidays" not in topics)
+    planning = parsed.interests or parsed.places
     if parsed.scope != "focused" or not request_text.strip() or not topics or len(topics) == len(TOPICS) or planning:
         return "full", list(TOPICS)
     return "focused", topics

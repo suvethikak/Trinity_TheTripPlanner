@@ -48,13 +48,6 @@ async def _spaced_get(params: dict) -> list:
         _last_nominatim_call = time.monotonic()
 
 
-async def nominatim_search(params: dict) -> list:
-    """A Nominatim search under the app-wide limit of one request per second (osm.find_food_nearby
-    uses it when Overpass is busy). Raises NotFound or Unavailable from the API."""
-    async with _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock()):
-        return await _spaced_get(params)
-
-
 async def lookup_city(city: str, country_code: str) -> dict | None:
     """The city's center and region: {"lat": 48.1, "lon": 11.6, "region": lookup_region's dict or None},
     or None if Nominatim doesn't know the city. lat/lon are None when Nominatim gives none.

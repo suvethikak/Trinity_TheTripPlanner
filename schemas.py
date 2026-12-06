@@ -5,8 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-# What a request can ask about. Each topic is one sub-agent, except holidays: they come from code,
-# and the Places sub-agent checks the traveler's places against them.
+# What a request can ask about. Holidays come from code; guide sends both the Guide sub-agent
+# (getting around, local tips) and Places (things to do).
 Topic = Literal["weather", "holidays", "money", "guide"]
 TOPICS: tuple[str, ...] = ("weather", "holidays", "money", "guide")
 SCOPE_HELP = ("focused: the request asks one or two specific questions and nothing more, so the answer "
@@ -65,35 +65,29 @@ class Holiday(BaseModel):
 
 
 class Place(BaseModel):
+    """A thing to do: a place the traveler named, saved, or is interested in, or a well-known sight."""
+
     name: str
     city: str
     country: str
-    region: str | None = Field(default=None, description="ISO 3166-2 code, to match regional holidays")
-    type: str = Field(description="e.g. 'museum', 'restaurant', 'temple'")
+    type: str = Field(description="e.g. 'museum', 'ramen restaurant', 'temple'")
+    description: str | None = Field(default=None, description="One line on what it is and where")
+    why: str | None = Field(default=None, description="Why it was picked, e.g. 'Matches \"ramen\"' or 'A well-known sight'")
     source: Literal["request", "tiktok", "instagram"]
+    address: str | None = None
     lat: float | None = None
     lon: float | None = None
-    osm_id: str | None = None
+    place_id: str | None = Field(default=None, description="Geoapify place id; None when it could not be looked up")
     tiktok_url: str | None = None
     instagram_url: str | None = None
-
-
-class ClosureStatus(BaseModel):
-    """One place on one holiday. Unknown when OSM has no public-holiday info: never guess."""
-
-    place: str
-    holiday_date: date
-    status: Literal["closed", "open", "unknown"]
-    hours: str | None = Field(default=None, description="Opening hours that day, only when open")
-    evidence: str | None = Field(default=None, description="The opening_hours tag it came from")
 
 
 class Fact(BaseModel):
     """One citable fact. The Writer cites facts by id; code checks every id exists.
 
-    The Writer (writer.py) relies on the id letters: every W (weather), H (holiday), and P (places)
-    fact must be in the briefing, so Places gives one P fact per place closed or unknown on a holiday,
-    not one per closure row. M1 is always the exchange rate (or that there is none), and is required
+    The Writer (writer.py) relies on the id letters: every W (weather) and H (holiday) fact must be
+    in the briefing. Places gives one P fact per place (a thing to do); the page lists them all, so
+    the Writer picks a few. M1 is always the exchange rate (or that there is none), and is required
     too. G1 is required: the Guide's note that its advice is for the whole country when there is
     one, else its top fact. Other M and G facts are optional."""
 
@@ -155,5 +149,4 @@ class GuideFindings(BaseModel):
 
 class PlacesFindings(BaseModel):
     places: list[Place]
-    closures: list[ClosureStatus]
     facts: list[Fact]

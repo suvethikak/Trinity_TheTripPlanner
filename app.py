@@ -30,13 +30,15 @@ set_tracing_disabled(True)
 # One call per sub-agent per run. Prompts ask for restraint; code enforces it.
 MAX_SUBAGENTS = 4
 
-# The sub-agent each topic needs. Holidays come from code; Places checks the traveler's places against them.
-TOPIC_SLOTS = {"weather": "weather", "holidays": "places", "money": "money", "guide": "guide"}
+# The sub-agents each topic needs. Holidays come from code; guide sends Guide (getting around, local
+# tips) and Places (things to do).
+TOPIC_SLOTS = {"weather": ["weather"], "holidays": [], "money": ["money"], "guide": ["guide", "places"]}
+ALL_SLOTS = ("weather", "money", "guide", "places")
 
 
 def wanted(request: TripRequest) -> list[str]:
     """The sub-agents this request needs, in a fixed order: all four for a full briefing."""
-    slots = {TOPIC_SLOTS[t] for t in request.topics}
+    slots = {slot for t in request.topics for slot in TOPIC_SLOTS[t]}
     return [slot for slot in ("weather", "money", "guide", "places") if slot in slots]
 
 
@@ -53,7 +55,7 @@ class TripRun:
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
-    lookups: Lookups = field(default_factory=Lookups)  # Places: map failures and well-known sights, see subagents/places.py
+    lookups: Lookups = field(default_factory=Lookups)  # Places: Geoapify failures, see subagents/places.py
     tool_data: dict[str, dict] = field(default_factory=dict)  # each sub-agent tool's full data, see llm.keep_tool_data
     tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
@@ -146,13 +148,14 @@ def weather_brief(request: TripRequest, today: date) -> str:
             "to keep the forecast days and the average days apart.")
 
 
-def holiday_brief(holidays: list[Holiday]) -> str:
-    """What the Lead should ask Places to check, by whether any public holiday falls in the trip."""
-    if not holidays:
-        return ("No public holidays fall in the trip, so ask Places for the opening hours of the traveler's "
-                "places on the trip days.")
-    days = ", ".join(sorted({f"{h.date} ({h.name})" for h in holidays}))
-    return f"Public holidays fall in the trip on {days}. Ask Places whether each place is open on those dates."
+def places_brief(request: TripRequest) -> str:
+    """What the Lead should ask Places for: things to do, from what the traveler named."""
+    asks = [f"these places: {', '.join(request.places)}" if request.places else "",
+            f"these interests: {', '.join(request.interests)}" if request.interests else ""]
+    asks = [a for a in asks if a]
+    if not asks:
+        return "Ask Places for things to do: the traveler's saved posts and a few well-known sights."
+    return f"Ask Places for things to do: the traveler's saved posts, {' and '.join(asks)}."
 
 
 def _and(names: list[str]) -> str:
@@ -163,7 +166,7 @@ def lead_instructions(ctx: RunContextWrapper[TripRun], agent: Agent) -> str:
     """Dynamic instructions: rebuilt from this run's scope, dates, and holidays every time the Lead is called."""
     run = ctx.context
     slots = wanted(run.request)
-    if len(slots) == len(TOPIC_SLOTS):
+    if len(slots) == len(ALL_SLOTS):
         call = ("Call weather, money, guide, and places once each, all in the same turn, so the sub-agents work\n"
                 "   in parallel.")
     elif len(slots) == 1:
@@ -173,7 +176,7 @@ def lead_instructions(ctx: RunContextWrapper[TripRun], agent: Agent) -> str:
         call = (f"The traveler asked a focused question that only {_and(slots)} can answer. Call each of them\n"
                 "   once, all in the same turn, so they work in parallel, and no other tool.")
     briefs = {"weather": f"   - Weather: {weather_brief(run.request, run.today)}",
-              "places": f"   - Places: {holiday_brief(run.holidays)}"}
+              "places": f"   - Places: {places_brief(run.request)}"}
     lines = "\n".join(briefs[s] for s in slots if s in briefs)
     return f"""\
 You lead a trip briefing team. You get a parsed trip request and its public holidays.
@@ -205,7 +208,7 @@ def focus_for(slot: str, run: TripRun) -> str:
     if slot == "weather":
         return weather_brief(run.request, run.today)
     if slot == "places":
-        return holiday_brief(run.holidays)
+        return places_brief(run.request)
     return "The traveler's request"
 
 
@@ -272,11 +275,14 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> tuple[dict, TripRun | 
     trip.holidays, trip.holiday_facts = await load_holidays(trip.request)
     show_findings(trip)  # the page draws its sections (loading) and the holiday calendar now
 
-    # 3. Fan out: the Lead sends the sub-agents the request needs (all four for a full briefing) in one turn
-    holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])
-    prompt = f"Trip: {trip.request.model_dump_json()}\nHolidays: {holidays}"
-    result = await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
-    turns = [t for t in fanout_turns(result.raw_responses) if t]
+    # 3. Fan out: the Lead sends the sub-agents the request needs (all four for a full briefing) in one
+    #    turn. A holidays-only question needs none (holidays come from code), so the Lead isn't called.
+    turns = []
+    if wanted(trip.request):
+        holidays = json.dumps([h.model_dump(mode="json") for h in trip.holidays])
+        prompt = f"Trip: {trip.request.model_dump_json()}\nHolidays: {holidays}"
+        result = await Runner.run(lead, prompt, context=trip, hooks=hooks, max_turns=6)
+        turns = [t for t in fanout_turns(result.raw_responses) if t]
     # Code checks the fan-out: any needed sub-agent the Lead skipped runs now, all at once
     skipped = [slot for slot in wanted(trip.request) if slot not in trip.called]
     print("lead:", json.dumps({"scope": trip.request.scope, "topics": trip.request.topics, "fanout_turns": turns,
@@ -365,7 +371,7 @@ async def retrip(old: TripRun, new: TripRequest, question: str, notes: list[str]
 # --- What the page draws: findings as data, and the Writer's text split by section ---
 
 # A Writer heading -> the topic whose cards go under it (writer.PARTS has the headings).
-HEADING_TOPICS = (("weather", "weather"), ("holiday", "holidays"), ("place", "holidays"), ("money", "money"),
+HEADING_TOPICS = (("things to do", "todo"), ("weather", "weather"), ("holiday", "holidays"), ("money", "money"),
                   ("getting around", "guide"), ("tips", "guide"), ("guide", "guide"))
 
 
@@ -391,38 +397,10 @@ def split_sections(cited: str) -> dict[str, str]:
     return {k: "\n".join(v).strip() for k, v in out.items() if "\n".join(v).strip()}
 
 
-def holiday_badge(holiday: Holiday, closures: list) -> tuple[str | None, list[str]]:
-    """The calendar's note for a holiday, and the places Places found closed that day.
-    "closures" only when Places reports a closed place; "maybe" (some places may close) for a
-    holiday observed at the destination; None for a regional one that is not, or may not be."""
-    closed = [c.place for c in closures if c.holiday_date == holiday.date and c.status == "closed"]
-    if closed:
-        return "closures", closed
-    if holiday.scope == "national" or holiday.reaches_destination:
-        return "maybe", []
-    return None, []
-
-
-def place_rows(trip: TripRun) -> list[dict]:
-    """Places for the page's list: each with its listed hours and why Places picked it (the traveler's
-    saved post, named place, interest, or a well-known sight), from the run's lookups."""
-    lk = trip.lookups
-    rows = []
-    for x in trip.places.places:
-        why = ("A well-known sight" if x.osm_id in lk.top_sights
-               else f'Matches "{lk.interests[x.osm_id]}"' if x.osm_id in lk.interests else None)
-        rows.append({**x.model_dump(mode="json"), "hours": lk.hours.get(x.osm_id) if x.osm_id else None, "why": why})
-    return rows
-
-
 def findings_payload(trip: TripRun) -> dict:
     """Everything found so far, as plain data for the page's cards and charts (nothing parsed from
     prose). A sub-agent that has not run yet is null; facts are keyed by ID, in briefing order."""
-    closures = trip.places.closures if trip.places else []
-    holidays = []
-    for h in trip.holidays:
-        badge, closed = holiday_badge(h, closures)
-        holidays.append({**h.model_dump(mode="json"), "badge": badge, "closed_places": closed})
+    holidays = [h.model_dump(mode="json") for h in trip.holidays]
     w, m, g, p = trip.weather, trip.money, trip.guide, trip.places
     return {
         "request": trip.request.model_dump(mode="json"),
@@ -432,8 +410,7 @@ def findings_payload(trip: TripRun) -> dict:
         "money": m and {**m.model_dump(mode="json", include={"rate", "rate_date", "base", "quote", "trend"}),
                         "local_amounts": local_amounts(m.rate)},
         "guide": g and {"groups": guide_groups(g.facts), "notes": [f.id for f in g.facts if f.topic == "note"]},
-        "places": p and {"places": place_rows(trip),
-                         "closures": [c.model_dump(mode="json") for c in p.closures]},
+        "places": p and {"places": [x.model_dump(mode="json") for x in p.places]},
         "facts": {f.id: f.model_dump(mode="json") for f in fact_book(groups_of(trip)).values()},
     }
 
