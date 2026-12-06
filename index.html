@@ -764,6 +764,23 @@
             .hol-list li.grey {
                 color: #6b6b6b;
             }
+            .places-head {
+                margin-top: 1rem;
+                font-size: 0.95rem;
+            }
+            .place-list {
+                list-style: none;
+                margin-top: 0.4rem;
+                font-size: 0.9rem;
+                line-height: 1.5;
+            }
+            .place-list li {
+                padding: 0.4rem 0;
+                border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+            }
+            .place-list .muted {
+                color: #6b6b6b;
+            }
 
             /* Guide: one plain card per group, side by side on wide screens, stacked on narrow ones */
             .guide-card {
@@ -1779,15 +1796,36 @@
                 return box;
             }
 
-            // While Places is a stub it checks nothing: say so rather than imply the hours were checked
+            // Places: every place it found, as a list, whatever the Writer chose to mention
             function placesNote(f) {
                 if (f.places === null)
                     return f.request.topics.includes("holidays") && !state.done
-                        ? el("p", "loading", "Checking your places against the holidays...")
+                        ? el("p", "loading", "Checking your places...")
                         : el("span");
-                if (!f.places.places.length && !f.places.closures.length)
-                    return el("p", "hint muted", "Opening hours for your places aren't checked yet.");
-                return el("span");
+                if (!f.places.places.length) return el("p", "hint muted", "No places found for this trip.");
+                return placesList(f);
+            }
+
+            function placesList(f) {
+                const box = el("div", "places");
+                box.appendChild(el("h4", "places-head", "Your places"));
+                const list = el("ul", "place-list");
+                const word = { closed: "Closed", open: "Open", unknown: "Hours unknown" };
+                for (const p of f.places.places) {
+                    const rows = f.places.closures.filter((c) => c.place === p.name);
+                    const bits = [];
+                    if (p.tiktok_url || p.instagram_url)
+                        bits.push(`From your <a href="${esc(p.tiktok_url || p.instagram_url)}" target="_blank" rel="noopener">${p.tiktok_url ? "TikTok" : "Instagram"} save</a>`);
+                    else if (p.why) bits.push(esc(p.why));
+                    if (rows.length)
+                        bits.push(rows.map((c) => `<span class="tag ${c.status === "closed" ? "closed" : ""}">${word[c.status]}</span> ${esc(longDay(c.holiday_date, false))}`).join(", "));
+                    else if (!p.osm_id) bits.push("Not looked up: the map was unreachable");
+                    else if (p.hours) bits.push(`Hours: ${esc(p.hours)}`);
+                    else bits.push("No hours listed");
+                    list.appendChild(el("li", "", `<b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${bits.join(" · ")}`));
+                }
+                box.appendChild(list);
+                return box;
             }
 
             // --- Guide: tip cards by group ---

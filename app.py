@@ -403,6 +403,18 @@ def holiday_badge(holiday: Holiday, closures: list) -> tuple[str | None, list[st
     return None, []
 
 
+def place_rows(trip: TripRun) -> list[dict]:
+    """Places for the page's list: each with its listed hours and why Places picked it (the traveler's
+    saved post, named place, interest, or a well-known sight), from the run's lookups."""
+    lk = trip.lookups
+    rows = []
+    for x in trip.places.places:
+        why = ("A well-known sight" if x.osm_id in lk.top_sights
+               else f'Matches "{lk.interests[x.osm_id]}"' if x.osm_id in lk.interests else None)
+        rows.append({**x.model_dump(mode="json"), "hours": lk.hours.get(x.osm_id) if x.osm_id else None, "why": why})
+    return rows
+
+
 def findings_payload(trip: TripRun) -> dict:
     """Everything found so far, as plain data for the page's cards and charts (nothing parsed from
     prose). A sub-agent that has not run yet is null; facts are keyed by ID, in briefing order."""
@@ -420,7 +432,7 @@ def findings_payload(trip: TripRun) -> dict:
         "money": m and {**m.model_dump(mode="json", include={"rate", "rate_date", "base", "quote", "trend"}),
                         "local_amounts": local_amounts(m.rate)},
         "guide": g and {"groups": guide_groups(g.facts), "notes": [f.id for f in g.facts if f.topic == "note"]},
-        "places": p and {"places": [x.model_dump(mode="json") for x in p.places],
+        "places": p and {"places": place_rows(trip),
                          "closures": [c.model_dump(mode="json") for c in p.closures]},
         "facts": {f.id: f.model_dump(mode="json") for f in fact_book(groups_of(trip)).values()},
     }

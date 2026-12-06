@@ -69,11 +69,17 @@ INTEREST_TAGS: dict[str, tuple[str, str]] = {
     "beach": ("natural", "beach"),
 }
 CUISINE_CATEGORIES = {"restaurant", "fast_food", "cafe"}
-# Food categories Nominatim can list by special phrase ("[restaurant]") when Overpass is busy.
-# Adapted from find_restaurants in Pam the Party Planner (github.com/suvethikak/pam-the-party-planner).
-FOOD_PHRASES = {"restaurant": "restaurant", "fast_food": "fast food", "cafe": "cafe", "bar": "bar", "pub": "pub",
-                "ice_cream": "ice cream", "bakery": "bakery"}
-NEARBY_BOX_DEG = (0.03, 0.025)  # half the backup search box, lon and lat degrees: about 2.5 km each way
+# The backup when Overpass is busy: Nominatim lists places of one kind by special phrase ("[museum]")
+# in a box around the center. Adapted from find_restaurants in Pam the Party Planner
+# (github.com/suvethikak/pam-the-party-planner). Each category's phrase:
+PHRASES = {category: category.replace("_", " ") for category in INTEREST_TAGS} | {"bookshop": "bookshop"}
+FOOD = {"restaurant", "fast_food", "cafe", "bar", "pub", "ice_cream", "bakery"}
+# Half the backup search box, lon and lat degrees: food about 2.5 km each way, sights about 5 km.
+FOOD_BOX_DEG = (0.03, 0.025)
+SIGHT_BOX_DEG = (0.06, 0.05)
+# What counts as a well-known sight: these categories, with a Wikidata entry (a stand-in for "famous").
+TOP_SIGHT_CATEGORIES = ("museum", "castle", "place_of_worship", "attraction")
+TOP_SIGHTS_PER_CATEGORY = 2
 
 POI_KEYS = ("tourism", "amenity", "shop", "historic", "leisure", "natural", "craft", "building")
 # A bus stop or street named "Louvre" is not the Louvre.
@@ -350,14 +356,15 @@ def _cuisine(cuisine: str) -> str:
     return re.sub(r"[^a-z ]", "", cuisine.lower()).strip().replace(" ", "_")
 
 
-async def find_food_nearby(category: str, dest: Destination, cuisine: str | None = None) -> list[dict]:
-    """The backup for find_interest when Overpass is busy, for food categories only: Nominatim lists
-    up to 40 places of one kind in a box around the center, with their tags (opening_hours, cuisine).
-    It can't search by cuisine, so cuisine is filtered here. Elements come in Overpass's shape.
-    Raises holidays.NotFound or Unavailable from the API."""
-    dlon, dlat = NEARBY_BOX_DEG
+async def find_nearby(category: str, dest: Destination, cuisine: str | None = None, notable: bool = False) -> list[dict]:
+    """The backup for find_interest when Overpass is busy: Nominatim lists up to 40 places of one kind
+    in a box around the center, with their tags (opening_hours, cuisine, wikidata). It can't search by
+    cuisine or fame, so those filters run here (notable: only places with a Wikidata entry). Elements
+    come in Overpass's shape, best first. Raises http_cache.NotFound or Unavailable from the API."""
+    dlon, dlat = FOOD_BOX_DEG if category in FOOD else SIGHT_BOX_DEG
+    box = (dest.lon - dlon, dest.lat + dlat, dest.lon + dlon, dest.lat - dlat)
     results = await holidays.nominatim_search({
-        "q": f"[{FOOD_PHRASES[category]}]", "viewbox": ",".join(f"{v:.5f}".rstrip("0").rstrip(".") for v in (dest.lon - dlon, dest.lat + dlat, dest.lon + dlon, dest.lat - dlat)),
+        "q": f"[{PHRASES[category]}]", "viewbox": ",".join(f"{v:.5f}".rstrip("0").rstrip(".") for v in box),
         "bounded": 1, "limit": 40, "format": "jsonv2", "extratags": 1, "accept-language": "en"})
     key, value = INTEREST_TAGS[category]
     elements = []
@@ -369,6 +376,8 @@ async def find_food_nearby(category: str, dest: Destination, cuisine: str | None
     if cuisine and category in CUISINE_CATEGORIES:
         wanted = _cuisine(cuisine)
         elements = [el for el in elements if wanted in el["tags"].get("cuisine", "").lower().split(";")]
+    if notable:
+        elements = [el for el in elements if "wikidata" in el["tags"]]
     return sorted(elements, key=lambda el: _hours_first(el, dest))[:INTEREST_LIMIT]
 
 
@@ -380,13 +389,38 @@ def _hours_first(el: dict, dest: Destination) -> tuple:
     return (-(4 * bool(re.search(r"\bPH\b", hours)) + 2 * bool(hours) + ("wikidata" in tags)), _distance_km(dest.lat, dest.lon, lat, lon))
 
 
+def category_of(tags: dict) -> str | None:
+    """The INTEREST_TAGS category an element's tags belong to, if any."""
+    return next((c for c, (k, v) in INTEREST_TAGS.items() if tags.get(k) == v), None)
+
+
+def pick_top_sights(elements: list[dict], dest: Destination) -> list[dict]:
+    """Best first, at most TOP_SIGHTS_PER_CATEGORY of one kind (a mix, not five temples), each once."""
+    picked, per, seen = [], {}, set()
+    for el in sorted(elements, key=lambda el: _hours_first(el, dest)):
+        kind, key = category_of(el["tags"]), (el["type"], el["id"])
+        if key in seen or per.get(kind, 0) >= TOP_SIGHTS_PER_CATEGORY:
+            continue
+        seen.add(key)
+        per[kind] = per.get(kind, 0) + 1
+        picked.append(el)
+    return picked[:TOP_SIGHTS_LIMIT]
+
+
 async def find_top_sights(dest: Destination, breaker: Breaker | None = None) -> list[dict]:
-    """Up to TOP_SIGHTS_LIMIT well-known museums and attractions near the center: ones with a
-    Wikidata entry, which stands in for "famous". Many lack holiday hours in OSM; those stay unknown."""
-    query = f"""[out:json][timeout:25];
-nwr(around:{INTEREST_RADIUS_M},{dest.lat},{dest.lon})["tourism"~"^(museum|attraction)$"]["name"]["wikidata"];
-out center tags 200;"""
-    return sorted(await overpass(query, breaker), key=lambda el: _hours_first(el, dest))[:TOP_SIGHTS_LIMIT]
+    """Up to TOP_SIGHTS_LIMIT well-known sights near the center (TOP_SIGHT_CATEGORIES with a Wikidata
+    entry). Many lack holiday hours in OSM; those stay unknown."""
+    around = f"around:{INTEREST_RADIUS_M},{dest.lat},{dest.lon}"
+    parts = "\n".join(f'  nwr({around})["{INTEREST_TAGS[c][0]}"="{INTEREST_TAGS[c][1]}"]["name"]["wikidata"];' for c in TOP_SIGHT_CATEGORIES)
+    return pick_top_sights(await overpass(f"[out:json][timeout:25];\n(\n{parts}\n);\nout center tags 300;", breaker), dest)
+
+
+async def find_top_sights_nearby(dest: Destination) -> list[dict]:
+    """find_top_sights' backup through Nominatim: one search per category, at most 1 per second."""
+    elements = []
+    for category in TOP_SIGHT_CATEGORIES:
+        elements += await find_nearby(category, dest, notable=True)
+    return pick_top_sights(elements, dest)
 
 
 # --- Holiday check ---

@@ -12,14 +12,15 @@ keeps those whose captions mention the destination (code), extracts the places t
 structured-output call), and looks those up in OSM like named places. When the map can't be
 reached, those places are still kept, with their post links, marked as not checked.
 
-Top sights: when the trip names no places and no interests, find_top_sights checks a few well-known
-museums and attractions near the center against the holidays.
+Top sights: when the trip names no places and no interests, find_top_sights picks a few well-known
+sights near the center (museums, castles, temples and churches, attractions) as things to do.
+Without holidays in the trip, every place still gets a fact: what it is and its listed hours.
 
 The destination's center and region come from Nominatim (holidays.lookup_city, which the holiday
 check may already have asked), with Overpass as the fallback. A run's map lookups stop after the
 first Overpass failure (osm.Breaker on the run), so one outage costs one set of retries, not one per tool.
-Food interests (restaurants, cafes, bakeries, ...) then fall back to a Nominatim search near the center
-(osm.find_food_nearby, adapted from Pam the Party Planner's find_restaurants).
+Interests and top sights then fall back to a Nominatim search near the center (osm.find_nearby,
+adapted from Pam the Party Planner's find_restaurants).
 """
 
 import json
@@ -57,10 +58,13 @@ def _pick_saved(extracted: list, posts: list[saved_posts.SavedPost]) -> list:
 
 @dataclass
 class Lookups(osm.Breaker):
-    """A run's Places state the model never sees: the first map failure (osm.Breaker), and which
-    places are well-known sights picked by find_top_sights rather than by the traveler."""
+    """A run's Places state the model never sees: the first map failure (osm.Breaker), whether a
+    lookup came back with nothing because of it, and per OSM id why a place was picked and its hours."""
 
-    top_sights: set[str] = field(default_factory=set)  # OSM ids
+    top_sights: set[str] = field(default_factory=set)  # OSM ids picked by find_top_sights
+    interests: dict[str, str] = field(default_factory=dict)  # OSM id -> the traveler's interest it matches
+    hours: dict[str, str | None] = field(default_factory=dict)  # OSM id -> its opening_hours tag
+    missed: bool = False  # a lookup failed with no backup: some places are missing
 
 
 def _findings(run) -> PlacesFindings:
@@ -101,6 +105,7 @@ def _add(run, element: dict, dest: osm.Destination, post: saved_posts.SavedPost 
     else:
         place = osm.to_place(element, dest)
     hours = element.get("tags", {}).get("opening_hours")
+    run.lookups.hours[place.osm_id] = hours
     if all(p.osm_id != place.osm_id for p in found.places):
         found.places.append(place)
         found.closures.extend(osm.closures(place, hours, run.holidays, dest.regions))
@@ -122,6 +127,7 @@ async def find_places(ctx: RunContextWrapper, names: list[str]) -> str:
             return f"Could not find {run.request.destination} in OpenStreetMap."
         matches = await osm.find_named(names, dest, run.lookups)
     except osm.OverpassError as e:
+        run.lookups.missed = True
         return f"{e}. Don't retry; call finish."
     found, missing = [], []
     for name, element in matches.items():
@@ -153,14 +159,15 @@ async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str,
             return f"Could not find {run.request.destination} in OpenStreetMap."
         elements = await osm.find_interest(category, dest, cuisine, run.lookups)
     except osm.OverpassError as e:
-        if category not in osm.FOOD_PHRASES:
-            return f"{e}. Don't retry; call finish."
-        try:  # food: Nominatim can still list places nearby, with their hours
-            elements = await osm.find_food_nearby(category, dest, cuisine)
+        try:  # Nominatim can still list places of this kind nearby, with their hours
+            elements = await osm.find_nearby(category, dest, cuisine)
         except Exception:  # noqa: BLE001 - Nominatim busy too
-            return f"{e}. Don't retry; call finish."
+            elements = []
         if not elements:  # a smaller search than Overpass's: "none here" would overstate it
+            run.lookups.missed = True
             return f"{e}. The backup search found no {category.replace('_', ' ')} places. Don't retry; call finish."
+    for el in elements:
+        run.lookups.interests.setdefault(f"{el['type']}/{el['id']}", interest)
     if not elements:
         _findings(run).facts.append(
             Fact(id="", text=f"OpenStreetMap lists no named {category.replace('_', ' ')} places near the center of {dest.name} for \"{interest}\".", source=osm.SOURCE)
@@ -213,17 +220,21 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
 
 @function_tool
 async def find_top_sights(ctx: RunContextWrapper) -> str:
-    """Check a few well-known museums and attractions near the destination's center against the trip's holidays. Only for a trip that names no places and no interests."""
+    """Find a few well-known sights near the destination's center (museums, castles, temples and churches, attractions) as things to do, and check them against the trip's holidays. Only for a trip that names no places and no interests."""
     run = ctx.context
-    if not run.holidays:
-        return "No public holidays fall in the trip: nothing to check. Call finish."
     try:
         dest = await _destination(run)
         if dest is None:
             return f"Could not find {run.request.destination} in OpenStreetMap."
         elements = await osm.find_top_sights(dest, run.lookups)
     except osm.OverpassError as e:
-        return f"{e}. Don't retry; call finish."
+        try:  # Nominatim can still list them
+            elements = await osm.find_top_sights_nearby(dest)
+        except Exception:  # noqa: BLE001 - Nominatim busy too
+            elements = []
+        if not elements:
+            run.lookups.missed = True
+            return f"{e}. Don't retry; call finish."
     run.lookups.top_sights |= {f"{el['type']}/{el['id']}" for el in elements}
     return json.dumps({"found": [_add(run, el, dest) for el in elements]})
 
@@ -234,16 +245,25 @@ def finish(ctx: RunContextWrapper) -> str:
     return "Handed in."
 
 
+def _idea_text(place: Place, note: str | None, hours: str | None) -> str:
+    """A place as a thing to do, when no holiday falls in the trip: what it is and its listed hours."""
+    name = f"{place.name} ({place.type}), {note}" if note else f"{place.name} ({place.type}) in {place.city}"
+    if hours:
+        return f'{name}: its OpenStreetMap hours are "{hours}".'
+    return f"{name}: OpenStreetMap lists no opening hours for it."
+
+
 def _number_facts(run) -> PlacesFindings:
-    """Numbered P1, P2, ...: a note when the map could not be reached, the not-found notes, then one
-    fact per place (the Writer must use every P fact, so a place gets one fact over all its holidays,
-    not one per holiday). A place from a saved post cites the post's link. Without holidays in the
-    trip, a saved place's fact just says where it came from; a well-known sight needs none."""
+    """Numbered P1, P2, ...: a note when a map lookup failed with no backup, the not-found notes, then
+    one fact per place (the Writer must use every P fact, so a place gets one fact over all its
+    holidays, not one per holiday). With holidays in the trip, the fact says whether the place is
+    open on them; without, it is a thing to do with its listed hours. A place from a saved post
+    cites the post's link."""
     found = _findings(run)
     names = osm.holidays_by_date(run.holidays)
     facts = [f for f in found.facts if f.id == ""]
-    if run.lookups.error:
-        facts.insert(0, Fact(id="", text="OpenStreetMap could not be reached, so opening hours on the holidays were not checked for every place.",
+    if run.lookups.missed:
+        facts.insert(0, Fact(id="", text="OpenStreetMap's map search could not be reached, so some places could not be looked up.",
                              source=osm.SOURCE))
     for place in found.places:
         link = place.tiktok_url or place.instagram_url
@@ -251,15 +271,18 @@ def _number_facts(run) -> PlacesFindings:
             note = f"from a saved {PLATFORM_NAMES[place.source]} post"
         elif place.osm_id in run.lookups.top_sights:
             note = f"a well-known sight near the center of {place.city}"
+        elif place.osm_id in run.lookups.interests:
+            note = f'a match for "{run.lookups.interests[place.osm_id]}"'
         else:
             note = None
         rows = [c for c in found.closures if c.place == place.name]
         if rows:
-            facts.append(Fact(id="", text=osm.place_text(rows, names, note), source=link or osm.SOURCE))
-        elif link and place.osm_id is None and run.holidays:
-            facts.append(Fact(id="", text=f"{place.name}, {note}, could not be checked for the holidays: OpenStreetMap could not be reached.", source=link))
-        elif link:
-            facts.append(Fact(id="", text=f"{place.name} comes {note} the traveler kept.", source=link))
+            text = osm.place_text(rows, names, note)
+        elif place.osm_id is None:  # a saved place the map could not look up
+            text = f"{place.name}, {note}, could not be looked up: OpenStreetMap could not be reached."
+        else:
+            text = _idea_text(place, note, run.lookups.hours.get(place.osm_id))
+        facts.append(Fact(id="", text=text, source=link or osm.SOURCE))
     found.facts = [f.model_copy(update={"id": f"P{i}"}) for i, f in enumerate(facts, 1)]
     return found
 

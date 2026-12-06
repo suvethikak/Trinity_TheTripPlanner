@@ -339,13 +339,14 @@ class PlaceFactsTest(unittest.TestCase):
     """The Writer must use every P fact, so each place gets one fact over all of its holidays."""
 
     def run_facts(self, holidays):
-        museum = Place(name="Kyoto National Museum", city="Kyoto", country="Japan", type="museum", source="request")
+        museum = Place(name="Kyoto National Museum", city="Kyoto", country="Japan", type="museum", source="request", osm_id="node/20")
         saved = Place(name="Nishiki Market", city="Kyoto", country="Japan", type="marketplace", source="instagram",
-                      instagram_url="https://www.instagram.com/p/ig1/")
+                      instagram_url="https://www.instagram.com/p/ig1/", osm_id="way/30")
         found = PlacesFindings(places=[museum, saved], closures=[], facts=[])
         for place, hours in ((museum, "Tu-Su 09:30-17:00; PH off"), (saved, "Mo-Su 09:00-18:00")):
             found.closures += osm.closures(place, hours, holidays, [])
         run = FakeRun(request=None, holidays=holidays, places=found)
+        run.lookups.hours = {"node/20": "Tu-Su 09:30-17:00; PH off", "way/30": None}
         return _number_facts(run).facts
 
     def test_one_fact_per_place_over_its_holidays(self):
@@ -358,10 +359,12 @@ class PlaceFactsTest(unittest.TestCase):
         self.assertTrue(facts[1].text.startswith("It is unknown whether Nishiki Market, from a saved Instagram post, is open"))
         self.assertEqual(facts[1].source, "https://www.instagram.com/p/ig1/")
 
-    def test_no_holidays_keeps_only_where_saved_places_came_from(self):
+    def test_no_holidays_every_place_is_a_thing_to_do(self):
         facts = self.run_facts([])
-        self.assertEqual([(f.id, f.text) for f in facts],
-                         [("P1", "Nishiki Market comes from a saved Instagram post the traveler kept.")])
+        self.assertEqual([(f.id, f.text) for f in facts], [
+            ("P1", 'Kyoto National Museum (museum) in Kyoto: its OpenStreetMap hours are "Tu-Su 09:30-17:00; PH off".'),
+            ("P2", "Nishiki Market (marketplace), from a saved Instagram post: OpenStreetMap lists no opening hours for it."),
+        ])
 
 
 KYOTO_TRIP = dict(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
@@ -397,8 +400,8 @@ class LookupLimitsTest(OverpassCase):
                                 call("find_by_interest", {"interest": "museums", "category": "museum"}, 2)],
                                [call("finish", {}, 3)]], run)
         self.assertEqual(len(self.queries), 3)  # one query's three tries; the second query never goes out
-        self.assertEqual([f.id for f in out.facts], ["P1"])
-        self.assertTrue(out.facts[0].text.startswith("OpenStreetMap could not be reached"))
+        self.assertEqual([f.id for f in out.facts], ["P1"])  # the museum backup (Nominatim) found nothing either
+        self.assertTrue(out.facts[0].text.startswith("OpenStreetMap's map search could not be reached"))
 
     def test_saved_places_are_kept_with_links_when_the_map_is_down(self):
         self.nominatim, self.down = NOMINATIM_KYOTO, True
@@ -410,8 +413,8 @@ class LookupLimitsTest(OverpassCase):
             out = self.run_places([[call("find_saved_places", {}, 1)], [call("finish", {}, 2)]], run)
         self.assertEqual([(p.name, p.type, p.tiktok_url, p.osm_id) for p in out.places],
                          [("Fushimi Inari Taisha", "shrine", "https://www.tiktokv.com/share/video/v1/", None)])
-        self.assertEqual([(f.id, f.text, f.source) for f in out.facts][1:], [
-            ("P2", "Fushimi Inari Taisha, from a saved TikTok post, could not be checked for the holidays: OpenStreetMap could not be reached.",
+        self.assertEqual([(f.id, f.text, f.source) for f in out.facts], [
+            ("P1", "Fushimi Inari Taisha, from a saved TikTok post, could not be looked up: OpenStreetMap could not be reached.",
              "https://www.tiktokv.com/share/video/v1/")])
 
     def test_top_sights_when_nothing_is_named(self):
@@ -423,10 +426,21 @@ class LookupLimitsTest(OverpassCase):
                                             '2027-01-01 (New Year\'s Day): its OpenStreetMap hours say "Tu-Su 09:30-17:00; PH off".')
         self.assertTrue(out.facts[1].text.startswith("It is unknown whether Tiny Museum, a well-known sight"))
 
-    def test_top_sights_need_a_holiday(self):
+    def test_top_sights_without_holidays_are_things_to_do(self):
+        self.nominatim = NOMINATIM_KYOTO
         run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Kyoto"))
         out = self.run_places([[call("find_top_sights", {}, 1)], [call("finish", {}, 2)]], run)
-        self.assertEqual((out.places, out.facts, self.queries), ([], [], []))
+        self.assertEqual(out.facts[0].text, "Kyoto National Museum (museum), a well-known sight near the center of Kyoto: "
+                                            'its OpenStreetMap hours are "Tu-Su 09:30-17:00; PH off".')
+
+    def test_top_sights_backup_when_the_map_is_down(self):
+        self.nominatim, self.down = NOMINATIM_KYOTO, True
+        self.nearby = [nearby(5, "Nijo Castle", kind="castle", wikidata="Q1", opening_hours="Mo-Su 08:45-16:00"),
+                       nearby(6, "Small Shrine", kind="castle")]  # no Wikidata entry: not well-known
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Kyoto"))
+        out = self.run_places([[call("find_top_sights", {}, 1)], [call("finish", {}, 2)]], run)
+        self.assertEqual([p.name for p in out.places], ["Nijo Castle"])
+        self.assertEqual([p["q"] for p in self.nearby_params], ["[museum]", "[castle]", "[place of worship]", "[attraction]"])
 
 
 class PickSavedTest(unittest.TestCase):
@@ -466,9 +480,11 @@ class FoodBackupTest(OverpassCase):
         self.assertEqual([(p.name, p.osm_id) for p in out.places], [("Ramen Ya", "node/2"), ("Noodle Bar", "node/4")])
         self.assertEqual(self.nearby_params[0]["q"], "[restaurant]")
         self.assertEqual(self.nearby_params[0]["viewbox"], "135.73,35.045,135.79,34.995")
-        self.assertIn("Ramen Ya is closed on 2027-01-01", " ".join(f.text for f in out.facts))
+        self.assertIn('Ramen Ya, a match for "ramen", is closed on 2027-01-01', " ".join(f.text for f in out.facts))
 
-    def test_no_backup_for_other_categories(self):
+    def test_every_category_has_the_backup(self):
         self.nominatim, self.down = NOMINATIM_KYOTO, True
-        out = self.run_interest({"interest": "museums", "category": "museum"})
-        self.assertEqual((out.places, self.nearby_params), ([], []))
+        self.nearby = [nearby(7, "Kyoto Botanical Garden", kind="garden")]
+        out = self.run_interest({"interest": "gardens", "category": "garden"})
+        self.assertEqual([p.name for p in out.places], ["Kyoto Botanical Garden"])
+        self.assertEqual(self.nearby_params[0]["q"], "[garden]")
