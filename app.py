@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
@@ -8,11 +9,13 @@ from pathlib import Path
 import uvicorn
 from agents import Agent, RunContextWrapper, Runner, function_tool, set_tracing_disabled
 from fastapi import FastAPI
+from pydantic import BaseModel
 from fastapi.responses import FileResponse, StreamingResponse
 
 from context_panel import AgentContexts, PanelHooks, add_context_panel
 from holidays import fetch_holidays, holiday_facts
 from llm import MODEL, SETTINGS
+from saved_posts import SavedPost, load_folder
 from schemas import Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import guide_agent
 from subagents.money import money_agent
@@ -34,6 +37,7 @@ class TripRun:
     request: TripRequest
     holidays: list[Holiday] = field(default_factory=list)
     holiday_facts: list[Fact] = field(default_factory=list)  # H1, H2, ...: holidays come from code
+    saves: list[SavedPost] = field(default_factory=list)  # the traveler's saved TikTok/Instagram posts
     weather: WeatherFindings | None = None
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
@@ -68,8 +72,11 @@ async def send(ctx: RunContextWrapper[TripRun], agent: Agent, slot: str, focus: 
     run.called.add(slot)
     prompt = f"Trip: {run.request.model_dump_json()}\nFocus: {focus}"
     result = await Runner.run(agent, prompt, context=run, hooks=run.hooks, max_turns=6)
-    setattr(run, slot, result.final_output)
-    return result.final_output.model_dump_json()
+    findings = result.final_output
+    if not isinstance(findings, BaseModel):  # Places hands in its findings on the run, not as output
+        findings = getattr(run, slot)
+    setattr(run, slot, findings)
+    return findings.model_dump_json()
 
 
 @function_tool
@@ -147,7 +154,7 @@ Write a short report in markdown that answers the question, using only the findi
 async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
     # 1. Parse: the form and free text become a TripRequest (structured output)
     parsed = await Runner.run(parser, json.dumps(form), hooks=hooks)
-    trip = TripRun(hooks=hooks, request=parsed.final_output)
+    trip = TripRun(hooks=hooks, request=parsed.final_output, saves=SAVES)
 
     # 2. Holidays: fetched in code, before the fan-out
     trip.holidays = fetch_holidays(trip.request)
@@ -171,6 +178,10 @@ async def trip_briefing(form: dict, hooks: PanelHooks) -> str:
 # --- FastAPI App ---
 
 HERE = Path(__file__).parent
+
+# Local development: SAVES_DIR points at a folder of real exports, read once into memory and never
+# written anywhere. The deployed app will take uploads instead.
+SAVES: list[SavedPost] = load_folder(os.environ["SAVES_DIR"]) if os.environ.get("SAVES_DIR") else []
 
 # run_id -> every agent's context, in order. In-memory, single process. The context panel reads it.
 sessions: dict[str, AgentContexts] = {}

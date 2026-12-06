@@ -10,10 +10,11 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 ## Commands
 - Auth once: `gcloud auth application-default login` (Gemini runs on Vertex AI with gcloud credentials; no API key).
 - Run locally: `DEV_MODE=1 uv run app.py`, then open http://localhost:8000. Drop `DEV_MODE` only for evals and the demo.
+- With real saved posts: add `SAVES_DIR=/path/to/exports` (a folder holding any of user_data_tiktok.json, a MyFaveTT archive, Instagram's saved_posts.json). Read into memory at startup; never copy those files into the repo.
 - `VERTEXAI_PROJECT` overrides the billed GCP project (default set in llm.py).
 - Tests (stdlib unittest, no network, no model calls): `uv run python -m unittest discover tests`
-- One test: `uv run python -m unittest tests.test_tiktok.OEmbedTest.test_statuses_and_cache`
-- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_tiktok.py). Follow that pattern for Overpass. No eval suite yet.
+- One test: `uv run python -m unittest tests.test_places.SavedPlacesTest.test_saved_posts_become_places_with_links`
+- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_places.py). Agents run on a scripted fake model (`ScriptedModel` in tests/test_places.py), patched in with `agent.clone(model=...)`. No eval suite yet.
 
 ## Architecture
 Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
@@ -31,19 +32,15 @@ Key pieces:
 - context_panel.py + context-panel.js: the class example's live context panel. `PanelHooks` records every agent's message list; the page polls `GET /context`. Run state lives in the in-memory `sessions` dict (single process).
 - index.html: the trip form and briefing view; opens the `/run` EventSource.
 
-TikTok pipeline (Person B, branch `tiktok-export-portion`, not yet wired into app.py or the UI):
-- tiktok_export.py: `parse_official` (export JSON or .zip) and `parse_myfavett` (archive folder) -> `FavoriteVideo` (video_id, link, favorited_at). Nothing else from an export leaves this module.
-- oembed.py: `fetch_captions` -> `SavedVideo` (status ok/unavailable/error, caption, author). Disk cache at `$CACHE_DIR/oembed.json` (default: system temp dir), deliberately outside the repo because it derives from private favorites. Errors are not cached.
-- Known issue: TikTok oEmbed currently returns no title/author, so every video comes back "unavailable". The caption source is undecided.
+Saved posts and the Places sub-agent (Person B, branch `tiktok-export-portion`):
+- saved_posts.py: parsers for TikTok's official export (`parse_tiktok_official`: links + save dates, no captions), a MyFaveTT archive (`parse_myfavett`: captions, no dates), and Instagram's saved_posts.json (`parse_instagram`: link, date, caption + hashtags; repairs Meta's Latin-1 mojibake). `merge_tiktok` joins official dates with archive captions. All return `SavedPost` (platform, post_id, link, saved_at, caption). `matching` keeps captions that mention the destination as typed (comma-split terms, words or inside hashtags), most recent first, capped at `MAX_MATCHING` (40).
+- TikTok captions come only from a MyFaveTT archive. TikTok oEmbed no longer returns title/author and the embed page has no caption; scraping video pages was rejected (ToS, speed, Cloud Run blocking). Favorites without a caption are skipped.
+- place_extraction.py: one structured-output call (flash-lite) per trip over the matching captions -> `CaptionPlace` (post_id, name, type, confidence); code drops low confidence and unknown post_ids.
+- osm.py: Overpass lookups (destination, named places, interest categories), cache, retries with a mirror, and the PH holiday check (`holiday_hours`, `closures`).
+- subagents/places.py: tools `find_saved_places`, `find_places`, `find_by_interest`, `finish`. Tools build findings on `run.places` in code; `finish` hands them in (`stop_at_finish`), so the model never retypes data. The model's only jobs: clean up named places and map each interest to one `osm.INTEREST_TAGS` category (this replaces the plan's stretch goal of interest picks from Wikivoyage in the Guide). One `ClosureStatus` per place per holiday, regional holidays only where the place is. Facts use the P prefix; saved-post facts cite the post link.
+- app.py: `TripRun.saves` holds the traveler's saved posts; today only from `SAVES_DIR`. Upload in the UI and the sample export for graders are not built yet.
 
-Instagram saves (agreed with Person A, not built yet): a second saved-posts source next to TikTok, with the same rules: keep only each saved post's link and date from the export, cache caption lookups outside the repo, extract places from captions. `Place.source` in schemas.py is still `Literal["request", "tiktok"]` and needs "instagram" added (with a link field alongside `tiktok_url`). How to get captions without an API key is undecided.
-
-Places sub-agent (subagents/places.py, still a stub; agreed with Person A) works hand in hand with the TikTok and Instagram saves, in two modes:
-1. Saved places: find in OSM the places mentioned in saved TikTok/Instagram captions that match the destination.
-2. Request places: find in OSM the places the traveler named (`TripRequest.places`), plus places matching their interests (`TripRequest.interests`, e.g. "museums", "bakeries") by mapping each interest to OSM tags and querying Overpass around the destination. This replaces the plan's stretch goal of picking interest places from Wikivoyage in the Guide sub-agent.
-- For every place, read `opening_hours` and produce one `ClosureStatus` per place per holiday (match regional holidays via `Place.region`). Facts use the P prefix.
-
-Current state: holidays.py and every sub-agent tool return stub data shaped like the real APIs; replace one stub at a time, keeping the output shape. The Writer still has the class example's link-citing prompt: the fact-ID check and one retry are not built yet.
+Current state: holidays.py and the Weather, Money, and Guide tools return stub data shaped like the real APIs; replace one stub at a time, keeping the output shape. The Writer still has the class example's link-citing prompt: the fact-ID check and one retry are not built yet.
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
@@ -54,7 +51,7 @@ Current state: holidays.py and every sub-agent tool return stub data shaped like
 ## Rules
 - NEVER write or edit DESIGN.md. It must be written by hand without AI.
 - Never commit secrets, API keys, .env files, or real TikTok or Instagram exports.
-- Real TikTok and Instagram exports contain private data. Only the favorites/saved list (link + date) may be kept; discard everything else immediately and never log it.
+- Real TikTok and Instagram exports contain private data. Only each favorite/saved post's link, date, and caption text (with hashtags) may be kept; discard everything else (owner names, other activity, media) immediately, and never log or print any of it, captions included.
 - Ask before adding new dependencies or changing project structure.
 - The first git commit is the unmodified class example. CLAUDE.md and every change come in later commits.
 
@@ -65,7 +62,7 @@ Current state: holidays.py and every sub-agent tool return stub data shaped like
 - Final models: gemini-3.5-flash for the Parser, Lead, and Writer; gemini-3.5-flash-lite for the four sub-agents (the same split as the class example and Person A's MLB project). Set models in one place in the code.
 - A single dev switch (e.g. a DEV_MODE environment variable) puts every agent on gemini-3.5-flash-lite while developing. Don't change the final models without asking.
 - Turn the dev switch off before evals and the demo: eval results reported in DESIGN.md must come from the final models.
-- During development, cache external API results (weather, rates, holidays, Wikivoyage, oEmbed, Overpass, Instagram captions), not model outputs.
+- During development, cache external API results (weather, rates, holidays, Wikivoyage, Overpass), not model outputs.
 - If a command or run fails, stop and report instead of re-running it repeatedly. (The app's own built-in retries, like the Writer's one retry, are fine.)
 
 ## Sessions
@@ -81,7 +78,7 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Nager.Date API v4: public holidays (handle regional holidays).
 - Wikivoyage MediaWiki API: guide text and the country's "Buy > Money" section for the Money sub-agent, fixed sections looked up by heading (no semantic RAG). Attribution required (CC BY-SA 4.0).
 - OpenStreetMap Overpass API: named places, places matching interests (by OSM tag), and opening_hours. "PH off" = closed on public holidays; missing PH info = unknown, never guess.
-- TikTok oEmbed (https://www.tiktok.com/oembed?url=...): caption and author for favorited links. Cache results.
+- Saved-post captions come from the exports themselves (Instagram's saved_posts.json, MyFaveTT archives), not from an API.
 
 ## Agents
 - Lead (Person A): parses the trip request, fans out to sub-agents in one parallel turn.
@@ -93,5 +90,5 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 
 ## Ownership
 - Person A: Lead, Weather, Money, Guide, holidays, Writer.
-- Person B: repo and Cloud Run deploy, TikTok and Instagram export parsers, caption fetch, place extraction, Places sub-agent, OSM lookup, closure check.
+- Person B: repo and Cloud Run deploy, TikTok and Instagram export parsers, place extraction, Places sub-agent, OSM lookup, closure check.
 - Shared: data shapes between parts, web UI, README, evals, DESIGN.md (written by hand).

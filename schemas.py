@@ -33,11 +33,12 @@ class Place(BaseModel):
     country: str
     region: str | None = Field(default=None, description="ISO 3166-2 code, to match regional holidays")
     type: str = Field(description="e.g. 'museum', 'restaurant', 'temple'")
-    source: Literal["request", "tiktok"]
+    source: Literal["request", "tiktok", "instagram"]
     lat: float | None = None
     lon: float | None = None
     osm_id: str | None = None
     tiktok_url: str | None = None
+    instagram_url: str | None = None
 
 
 class ClosureStatus(BaseModel):
