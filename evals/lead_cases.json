@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Focused: holidays only sends Places",
+    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-22", "end_date": "2026-12-27", "home_currency": "USD", "local_currency": "EUR", "request_text": "Any holidays?", "scope": "focused", "topics": ["holidays"]},
+    "holidays": [{"date": "2026-12-25", "name": "Christmas Day", "scope": "national"}, {"date": "2026-12-26", "name": "St. Stephen's Day", "scope": "national"}]
+  },
+  {
+    "name": "Focused: rain and cash send Weather and Money in one turn",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "start_date": "2026-12-08", "end_date": "2026-12-11", "home_currency": "USD", "local_currency": "JPY", "request_text": "Will it rain and do I need cash?", "scope": "focused", "topics": ["weather", "money"]},
+    "holidays": []
+  },
+  {
+    "name": "Focused: getting around sends only Guide",
+    "trip": {"destination": "Lisbon", "country": "Portugal", "country_code": "PT", "start_date": "2027-03-03", "end_date": "2027-03-07", "home_currency": "USD", "local_currency": "EUR", "request_text": "How do I get around?", "scope": "focused", "topics": ["guide"]},
+    "holidays": []
+  },
+  {
+    "name": "Full: a general request still fans out to all four in one turn",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "start_date": "2026-12-08", "end_date": "2026-12-11", "home_currency": "USD", "local_currency": "JPY", "request_text": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples.", "places": ["Fushimi Inari", "Nishiki Market"], "interests": ["food", "temples"]},
+    "holidays": []
+  }
+]

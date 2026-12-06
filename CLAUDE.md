@@ -12,18 +12,21 @@ ProjectPlan.md is the full proposal, phases, eval ideas, and grader task ideas (
 - Run locally: `DEV_MODE=1 uv run app.py`, then open http://localhost:8000. Drop `DEV_MODE` only for evals and the demo.
 - With real saved posts: add `SAVES_DIR=/path/to/exports` (a folder holding any of user_data_tiktok.json, a MyFaveTT archive, Instagram's saved_posts.json). Read into memory at startup; never copy those files into the repo.
 - `VERTEXAI_PROJECT` overrides the billed GCP project (default set in llm.py).
-- Tests (stdlib unittest, no network, no model calls): `uv run python -m unittest discover tests`
-- One test: `uv run python -m unittest tests.test_places.SavedPlacesTest.test_saved_posts_become_places_with_links`
-- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_places.py). Agents run on a scripted fake model (`ScriptedModel` in tests/test_places.py), patched in with `agent.clone(model=...)`. No eval suite yet.
+- Tests (no network, no model calls): `uv run pytest`. Use pytest, not unittest: tests/conftest.py has autouse fixtures (no dev cache, fresh Wikivoyage and region caches).
+- One test: `uv run pytest tests/test_places.py::SavedPlacesTest::test_saved_posts_become_places_with_links`
+- HTTP code is tested with `httpx.MockTransport` patched over `httpx.AsyncClient`, and cache paths patched to a temp dir (see tests/test_places.py). Agents run on a scripted fake model (`ScriptedModel` in tests/test_places.py), patched in with `agent.clone(model=...)`.
+- Evals: one runner per suite in evals/ (`run_<suite>_evals.py`, cases in `<suite>_cases.json`); `--limit N`, `--match TEXT` (case-name filter), `--save` appends to evals/results/<suite>.jsonl. Each runner's docstring says how many model calls it makes.
 
 ## Architecture
 Flat layout at the repo root; each sub-agent lives in its own file under subagents/.
 
 Request flow (`trip_briefing` in app.py), streamed to the page as Server-Sent Events from `GET /run`:
-1. Parser agent: form + free text -> `TripRequest` (structured output).
+1. Parser agent: form + free text -> `TripRequest` (structured output), including `scope` and `topics`: a specific question ("Any holidays?") is "focused" on its topics (weather, holidays, money, guide); anything else is "full" with all four, and so is any request that names interests, or places outside a holidays question, even with a question in it ("Will Fushimi Inari be open on New Year's Day?" stays focused on holidays) (`scope_of` in request_parser.py checks it).
 2. Holidays: `fetch_holidays` in holidays.py, in code, plus `holiday_facts` (H1, H2, ...).
-3. Lead agent: calls the four sub-agent tools (`weather`, `money`, `guide`, `places`) in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, and enforces one call per sub-agent (`MAX_SUBAGENTS`).
-4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings.
+3. Lead agent: calls only the sub-agent tools the topics need (`wanted()` in app.py: all four for full, Places for holidays), in one turn. Each tool goes through `send()`, which runs the sub-agent in a fresh context, stores its findings on the run, refuses sub-agents the topics don't need, and enforces one call per sub-agent (`MAX_SUBAGENTS`). Code runs any needed sub-agent the Lead skipped.
+4. Writer agent: one call outside the Lead's loop; it sees only the request text and the findings of the asked topics (`groups_of`). Focused: a short answer with no headings; full: the sectioned briefing. Same fact-ID check either way.
+5. "Full briefing" button under a short answer: `GET /full?run_id=` (`full_briefing` in app.py) reuses the kept `TripRun` (in-memory `trips`), runs only the sub-agents that have not run, and rewrites as a full briefing.
+6. Follow-up box under any finished briefing: `GET /ask?run_id=&question=` (`follow_up` in app.py) reuses the kept `TripRun` (every finished run is kept, newest `MAX_TRIPS`). The Parser reads the question for its topics (trip fields stay), code runs only the needed sub-agents that have not run, and the Writer gives a short answer from those topics' facts: 2 model calls when nothing new is needed (plus a Writer retry if the check fails), plus about 2 per new sub-agent (its tool call and its answer).
 
 Key pieces:
 - llm.py: the one place models are set (`MODEL` for Parser/Lead/Writer, `SUBAGENT_MODEL`, `DEV_MODE` switch, shared `SETTINGS` with timeout and retries).
@@ -40,7 +43,10 @@ Saved posts and the Places sub-agent (Person B, branch `tiktok-export-portion`):
 - subagents/places.py: tools `find_saved_places`, `find_places`, `find_by_interest`, `finish`. Tools build findings on `run.places` in code; `finish` hands them in (`stop_at_finish`), so the model never retypes data. The model's only jobs: clean up named places and map each interest to one `osm.INTEREST_TAGS` category (this replaces the plan's stretch goal of interest picks from Wikivoyage in the Guide). One `ClosureStatus` per place per holiday, regional holidays only where the place is. Facts use the P prefix; saved-post facts cite the post link.
 - app.py: `TripRun.saves` holds the traveler's saved posts; today only from `SAVES_DIR`. Upload in the UI and the sample export for graders are not built yet.
 
-Current state: holidays.py and the Weather, Money, and Guide tools return stub data shaped like the real APIs; replace one stub at a time, keeping the output shape. The Writer still has the class example's link-citing prompt: the fact-ID check and one retry are not built yet.
+- Places runs only when the question touches holidays or closures (topic "holidays") or for a full briefing; a focused weather or money question skips it.
+- To do (from Person A's app testing): when the traveler asks about holiday closures but names no places or interests, Places currently has nothing to check, so the briefing just says hours are unknown. Plan: pick a few top attractions near the destination (OSM `tourism=museum`/`tourism=attraction` with a `wikipedia`/`wikidata` tag, or the Wikivoyage "See" section) and check their `opening_hours`. Many OSM places lack PH info, so expect many "unknown" results; say so plainly (e.g. "many museums close on Christmas Day; check these before you go"), never guess.
+
+Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places is built on branch `tiktok-export-portion` and being fitted to main: its P facts must follow the Writer's contract (one P fact per place closed or unknown on a holiday, see `Fact` in schemas.py).
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
@@ -53,7 +59,6 @@ Current state: holidays.py and the Weather, Money, and Guide tools return stub d
 - Never commit secrets, API keys, .env files, or real TikTok or Instagram exports.
 - Real TikTok and Instagram exports contain private data. Only each favorite/saved post's link, date, and caption text (with hashtags) may be kept; discard everything else (owner names, other activity, media) immediately, and never log or print any of it, captions included.
 - Ask before adding new dependencies or changing project structure.
-- The first git commit is the unmodified class example. CLAUDE.md and every change come in later commits.
 
 ## Cost rules (Gemini calls spend our GCP credits)
 - Unit tests never call Gemini: mock or stub the model.
@@ -79,13 +84,14 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Wikivoyage MediaWiki API: guide text and the country's "Buy > Money" section for the Money sub-agent, fixed sections looked up by heading (no semantic RAG). Attribution required (CC BY-SA 4.0).
 - OpenStreetMap Overpass API: named places, places matching interests (by OSM tag), and opening_hours. "PH off" = closed on public holidays; missing PH info = unknown, never guess.
 - Saved-post captions come from the exports themselves (Instagram's saved_posts.json, MyFaveTT archives), not from an API.
+- OSM Nominatim (holidays.lookup_region): the destination's ISO 3166-2 region, so a regional holiday says whether it reaches the destination. Follow the usage policy (https://operations.osmfoundation.org/policies/nominatim/): at most 1 request/s for the whole app, identifying User-Agent, cache results, light use, show "© OpenStreetMap contributors". Places can reuse it for `Place.region`.
 
 ## Agents
-- Lead (Person A): parses the trip request, fans out to sub-agents in one parallel turn.
+- Lead (Person A): fans out in one parallel turn to the sub-agents the question needs: all four for a full briefing, only the asked topics for a focused question (the Parser sets `scope` and `topics`).
 - Sub-agents: Weather, Money, Guide (Person A); Places with TikTok and Instagram saves, interest search, and the closure check (Person B).
-- Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry.
+- Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry. A focused question gets a short answer with no headings; a full request gets the sectioned briefing.
 - Holidays are fetched in code before the fan-out.
-- Base: the class's wikipedia-deep-research example; the first commit is the unmodified example.
+- Base: the class's wikipedia-deep-research example.
 - The Writer's fact-ID check and retry are adapted from Person A's MLB project.
 
 ## Ownership

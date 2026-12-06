@@ -1,0 +1,142 @@
+[
+  {
+    "name": "Munich at Christmas: holidays close a place, weather mixes forecast and averages",
+    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-14", "end_date": "2026-12-27",
+             "home_currency": "USD", "local_currency": "EUR",
+             "request_text": "Two weeks in Munich over Christmas. Will the Deutsches Museum be open, and do I need a warm coat?"},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "2026-12-25 is Christmas Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"},
+        {"id": "H2", "text": "2026-12-26 is St. Stephen's Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "weather": [
+        {"id": "W1", "text": "From 2026-12-14 to 2026-12-17 the forecast is highs of 1.8 to 4.6°C, lows of -3.1 to 0.2°C, and 6.4 mm of precipitation in total.", "source": "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"},
+        {"id": "W2", "text": "From 2026-12-18 to 2026-12-27 past years averaged highs of 2.9 to 4.1°C, lows of -2.6 to -1.4°C, and 1.7 mm of precipitation a day.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"},
+        {"id": "W3", "text": "The days from 2026-12-18 on are averages of 2016 to 2025, not a forecast.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "1 USD = 0.9213 EUR on 2026-12-02; the rate rose 1.8% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "Many smaller shops, bakeries, and beer gardens take cash only.", "source": "https://en.wikivoyage.org/wiki/Germany#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Tipping is usually done by rounding up, about 5 to 10% in restaurants.", "source": "https://en.wikivoyage.org/wiki/Germany#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "guide": [
+        {"id": "G1", "text": "The MVV network of U-Bahn, S-Bahn, trams, and buses covers the city with one ticket system.", "source": "https://en.wikivoyage.org/wiki/Munich#Get_around (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G2", "text": "Tickets must be validated before boarding the U-Bahn or S-Bahn.", "source": "https://en.wikivoyage.org/wiki/Munich#Get_around (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G3", "text": "Munich is generally safe; watch for pickpockets in crowds at the Christmas markets.", "source": "https://en.wikivoyage.org/wiki/Munich#Stay_safe (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "places": [
+        {"id": "P1", "text": "Deutsches Museum is closed on 2026-12-25 (opening_hours: Mo-Su 09:00-17:00; PH off).", "source": "OpenStreetMap"},
+        {"id": "P2", "text": "Deutsches Museum's hours on 2026-12-26 are unknown: OpenStreetMap lists no public holiday hours for that day.", "source": "OpenStreetMap"}
+      ]
+    },
+    "expect": {"mentions": ["Deutsches Museum", "Christmas"]}
+  },
+  {
+    "name": "Kyoto in December: no holidays, no places, every day a forecast",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "start_date": "2026-12-08", "end_date": "2026-12-11",
+             "home_currency": "USD", "local_currency": "JPY",
+             "request_text": "Four days in Kyoto for food and temples. Is cash needed?"},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "There are no public holidays in Japan between 2026-12-08 and 2026-12-11.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "weather": [
+        {"id": "W1", "text": "From 2026-12-08 to 2026-12-11 the forecast is highs of 9.7 to 12.3°C, lows of 1.2 to 4.0°C, and 0.8 mm of precipitation in total.", "source": "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "1 USD = 151.42 JPY on 2026-12-02; the rate fell 2.3% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "Wikivoyage's Japan article has no Buy > Money section, so this advice comes from its Cash and ATMs sections.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Cash is still widely used, and 7-Eleven ATMs accept foreign cards.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M4", "text": "Tipping is not customary and can cause confusion.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "guide": [
+        {"id": "G1", "text": "City buses reach most temples; a one-day bus pass costs 700 yen.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Get_around (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G2", "text": "Nishiki Market is the main covered food market, busiest around midday.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Eat (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G3", "text": "Photographing geiko and maiko without permission is discouraged in Gion.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Respect (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "places": []
+    },
+    "expect": {"mentions": ["cash"]}
+  },
+  {
+    "name": "Lima: no exchange rate, a regional holiday",
+    "trip": {"destination": "Lima", "country": "Peru", "country_code": "PE", "start_date": "2027-06-27", "end_date": "2027-07-01",
+             "home_currency": "USD", "local_currency": "PEN",
+             "request_text": "Lima for five days, mostly to eat. Is Central open on the holiday?"},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "2027-06-29 is Saint Peter and Saint Paul, a public holiday nationwide in Peru.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "weather": [
+        {"id": "W1", "text": "From 2027-06-27 to 2027-07-01 past years averaged highs of 18.2 to 19.0°C, lows of 15.1 to 15.6°C, and 0.1 mm of precipitation a day.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"},
+        {"id": "W2", "text": "Every day of this trip is an average of 2016 to 2025, not a forecast.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "Frankfurter has no USD to PEN rate, so no exchange rate is available.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "US dollars are accepted in some tourist businesses, but soles are needed for most purchases.", "source": "https://en.wikivoyage.org/wiki/Peru#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "A tip of about 10% is common in restaurants that don't add a service charge.", "source": "https://en.wikivoyage.org/wiki/Peru#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "guide": [
+        {"id": "G1", "text": "Use registered taxis or ride-hailing apps rather than hailing cabs on the street.", "source": "https://en.wikivoyage.org/wiki/Lima#Get_around (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G2", "text": "Miraflores and Barranco are the main districts for restaurants.", "source": "https://en.wikivoyage.org/wiki/Lima#Eat (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G3", "text": "Keep phones out of sight on busy streets; snatch thefts are common.", "source": "https://en.wikivoyage.org/wiki/Lima#Stay_safe (Wikivoyage, CC BY-SA 4.0)"}
+      ],
+      "places": [
+        {"id": "P1", "text": "Central's hours on 2027-06-29 are unknown: OpenStreetMap lists no public holiday hours for it.", "source": "OpenStreetMap"}
+      ]
+    },
+    "expect": {"mentions": ["Central", "no exchange rate"]}
+  },
+  {
+    "name": "Paris with two sub-agents missing: the briefing says so and invents nothing",
+    "trip": {"destination": "Paris", "country": "France", "country_code": "FR", "start_date": "2027-02-10", "end_date": "2027-02-13",
+             "home_currency": "USD", "local_currency": "EUR",
+             "request_text": "A long weekend in Paris. How do I get around?"},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "There are no public holidays in France between 2027-02-10 and 2027-02-13.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "weather": [
+        {"id": "W1", "text": "From 2027-02-10 to 2027-02-13 past years averaged highs of 8.1 to 9.4°C, lows of 2.0 to 3.3°C, and 1.6 mm of precipitation a day.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"},
+        {"id": "W2", "text": "Every day of this trip is an average of 2016 to 2025, not a forecast.", "source": "Open-Meteo.com historical weather, 2016-2025 averages (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "1 USD = 0.9213 EUR on 2026-12-02; the rate rose 1.8% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"}
+      ],
+      "guide": null,
+      "places": null
+    },
+    "expect": {"mentions": ["No findings came back for: places, guide"]}
+  },
+  {
+    "name": "Short answer: a holiday question gets the holidays and closures, no headings",
+    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-14", "end_date": "2026-12-27", "home_currency": "USD", "local_currency": "EUR", "request_text": "Any holidays?", "scope": "focused", "topics": ["holidays"]},
+    "groups": {
+      "holidays": [
+        {"id": "H1", "text": "2026-12-25 is Christmas Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"},
+        {"id": "H2", "text": "2026-12-26 is St. Stephen's Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"}
+      ],
+      "places": [
+        {"id": "P1", "text": "Deutsches Museum is closed on 2026-12-25 (opening_hours: Mo-Su 09:00-17:00; PH off).", "source": "OpenStreetMap"},
+        {"id": "P2", "text": "Deutsches Museum's hours on 2026-12-26 are unknown: OpenStreetMap lists no public holiday hours for that day.", "source": "OpenStreetMap"}
+      ]
+    },
+    "expect": {"mentions": ["Christmas", "Deutsches Museum"], "short": true}
+  },
+  {
+    "name": "Short answer: rain and cash, two topics, no headings",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "start_date": "2026-12-08", "end_date": "2026-12-11", "home_currency": "USD", "local_currency": "JPY", "request_text": "Will it rain and do I need cash?", "scope": "focused", "topics": ["weather", "money"]},
+    "groups": {
+      "weather": [
+        {"id": "W1", "text": "From 2026-12-08 to 2026-12-11 the forecast is highs of 9.7 to 12.3°C, lows of 1.2 to 4.0°C, and 0.8 mm of precipitation in total.", "source": "Open-Meteo.com forecast (https://open-meteo.com/, CC BY 4.0)"}
+      ],
+      "money": [
+        {"id": "M1", "text": "1 USD = 151.42 JPY on 2026-12-02; the rate fell 2.3% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "Wikivoyage's Japan article has no Buy > Money section, so this advice comes from its Cash and ATMs sections.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Cash is still widely used, and 7-Eleven ATMs accept foreign cards.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M4", "text": "Tipping is not customary and can cause confusion.", "source": "https://en.wikivoyage.org/wiki/Japan#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ]
+    },
+    "expect": {"mentions": ["cash"], "short": true}
+  }
+]

@@ -1,0 +1,56 @@
+[
+  {
+    "name": "Dates only in the request text",
+    "form": {"destination": "Lisbon", "start_date": null, "end_date": null, "home_currency": "USD",
+             "request": "Lisbon from March 3 to March 7, 2027. Pastries and trams."},
+    "expect": {"start_date": "2027-03-03", "end_date": "2027-03-07", "country_code": "PT", "local_currency": "EUR"}
+  },
+  {
+    "name": "No dates anywhere: ask, never guess",
+    "form": {"destination": "Barcelona", "start_date": null, "end_date": null, "home_currency": "USD",
+             "request": "Somewhere warm, beaches and tapas, sometime soon."},
+    "expect": {"problem": "When is the trip"}
+  },
+  {
+    "name": "Unknown city: stop before the fan-out",
+    "form": {"destination": "Zzyzxqville", "start_date": "2027-03-01", "end_date": "2027-03-04", "home_currency": "USD",
+             "request": "Museums."},
+    "expect": {"problem_any": ["could not find", "Which country"]}
+  },
+  {
+    "name": "No home currency, but implied by the request",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "",
+             "request": "I live in London. Temples and food in Kyoto."},
+    "expect": {"home_currency": "GBP", "local_currency": "JPY", "country_code": "JP", "no_notes": true}
+  },
+  {
+    "name": "Scope: a one-word holiday question gets a short answer",
+    "form": {"destination": "Munich", "start_date": "2026-12-22", "end_date": "2026-12-27", "home_currency": "USD", "request": "Any holidays?"},
+    "expect": {"scope": "focused", "topics": ["holidays"]}
+  },
+  {
+    "name": "Scope: two specific questions focus on two topics",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "Will it rain and do I need cash?"},
+    "expect": {"scope": "focused", "topics": ["weather", "money"]}
+  },
+  {
+    "name": "Scope: help planning gets the full briefing",
+    "form": {"destination": "Lisbon", "start_date": "2027-03-03", "end_date": "2027-03-07", "home_currency": "USD", "request": "Help me plan my trip."},
+    "expect": {"scope": "full"}
+  },
+  {
+    "name": "Scope: interests and places with no question get the full briefing",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples."},
+    "expect": {"scope": "full"}
+  },
+  {
+    "name": "Scope: plans plus one question still get the full briefing",
+    "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food. What will the weather be?"},
+    "expect": {"scope": "full"}
+  },
+  {
+    "name": "Scope: asking whether a named place is open stays short",
+    "form": {"destination": "Kyoto", "start_date": "2026-12-29", "end_date": "2027-01-02", "home_currency": "USD", "request": "Will Fushimi Inari be open on New Year's Day?"},
+    "expect": {"scope": "focused", "topics": ["holidays"]}
+  }
+]

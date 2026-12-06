@@ -113,14 +113,14 @@ Inputs: destination, start date, end date, home currency, an optional TikTok exp
 
 1. Resolve the destination to coordinates, country code, and currency.
 2. Pick the weather mode: forecast for trip days within the next 16 days, historical averages for later days.
-3. Fetch holidays in code, then run the Weather, Money, Guide, and Places sub-agents in parallel.
+3. Fetch holidays in code, then run the Weather, Money, Guide, and Places sub-agents in parallel (a focused question, like "Any holidays?", sends only the ones it needs).
 4. TikTok: keep favorites only, fetch captions through oEmbed, extract places with the LLM, keep saves that match the destination.
 5. Closure check: look up each place's OSM opening\_hours for each trip holiday.
-6. The Writer turns the findings into the structured briefing (fact-ID check, one retry), shown in the web UI.
+6. The Writer turns the findings into the structured briefing (fact-ID check, one retry), shown in the web UI. A focused question gets a short cited answer, with a "Full briefing" button that runs the remaining sub-agents and reuses the findings already in hand.
 
 **Agents**:
 
-- Lead: parses the free-text trip request into structured fields (destination, dates, home currency, specific places), then sends all sub-agents out in one turn so they run in parallel
+- Lead: parses the free-text trip request into structured fields (destination, dates, home currency, specific places), then sends the sub-agents the request needs out in one turn so they run in parallel (all four for a general request)
 - Code fetches holidays before the fan-out, since the Places sub-agent and the Writer both need them
 - Sub-agents, each in a fresh context with only its own tools: Weather, Money, Guide (Wikivoyage sections), and Places (specific places from the request plus TikTok saves, with the closure check)
 - Writer: sees only the request and the sub-agents' findings, never the raw tools; code computes the facts, the Writer cites them by fact ID, and code checks the briefing, with one retry if a check fails
@@ -143,7 +143,7 @@ Suggested core four: parallel fan-out, structured output, dynamic instructions, 
 | --- | --- | --- |
 | Parallel fan-out | Multi-Agent | Separate sub-agents for weather, money, guide, and TikTok saves run at once; the Writer agent assembles the briefing |
 | Structured output | Tools and Harnesses | Briefing schema; place extraction from captions |
-| Dynamic instructions | Tools and Harnesses | Forecast vs. historical mode changes the prompt and data |
+| Dynamic instructions | Tools and Harnesses | Forecast vs. historical mode changes the prompt and data; the question's scope changes which sub-agents the Lead calls and whether the Writer writes a short answer or a full briefing |
 | Offline eval suite | Evaluation | Deterministic checks against API ground truth |
 | Guardrails | Tools and Harnesses | Strip private data from the export; flag unknown closures instead of guessing; code checks the Writer's cited facts, with one retry |
 | Named entity matching | Text2SQL | Caption text to real places to OSM entries |
@@ -203,19 +203,18 @@ Neither of us waits on the other: we agree on the data shapes, build against sta
 Deploy early, build the two feature areas in parallel, and leave room at the end for evals and docs.
 
 1. Setup
-   - [ ] (Person A) Start a local git repo and commit the unmodified wikipedia-deep-research example first
-   - [ ] (Person A) Scaffolding commit: remove the Wikimedia Enterprise code, draft schemas.py, rewire the Lead to four stub sub-agents and a stub holidays fetch, swap in the trip form, and test locally on fake data
+   - [X] (Person A) Start a local git repo and commit the unmodified wikipedia-deep-research example first 
+   - [X] (Person A) Scaffolding commit: remove the Wikimedia Enterprise code, draft schemas.py, rewire the Lead to four stub sub-agents and a stub holidays fetch, swap in the trip form, and test locally on fake data
    - [ ] (Both) Agree on schemas.py: parsed request, places, holidays, closure statuses, sub-agent findings
-   - [ ] (Person B) Create an empty GitHub repo (no README); add both teammates and the graders (codeboi07, bhuvighosh3, nniishhh, x); Person A pushes both commits
-   - [ ] (Person A) Add CLAUDE.md before running the scaffolding prompt; it is committed after the unmodified example, so both of us get it
+   - [X] (Person A) Add CLAUDE.md before running the scaffolding prompt; it is committed after the unmodified example, so both of us get it
    - [ ] (Person B) Request your TikTok data export
-   - [ ] (Both) Start DESIGN.md by hand before building
+   - [ ] (Both) Start DESIGN.md 
 2. Deploy (Person B)
    - [ ] Connect Cloud Run continuous deployment from GitHub
    - [ ] Give the Cloud Run service account Vertex AI access, then confirm the stub app works deployed
 3. Build in parallel (replace one stub at a time)
    - [ ] (Person A) Lead agent: parse the trip request into structured fields and fan out to sub-agents
-   - [ ] (Person A) Weather, Money, and Guide sub-agents, plus the holidays fetch
+   - [X] (Person A) Weather, Money, and Guide sub-agents, plus the holidays fetch
    - [ ] (Person B) TikTok pipeline and Places sub-agent
    - [ ] (Person B) OpenStreetMap lookup and closure check
    - [ ] (Both) Tests and a few eval cases for each part you own
@@ -244,7 +243,8 @@ Three tasks for the README, each with exact steps and what the grader should see
 
 1. Trip starting within 16 days: briefing uses the real forecast, lists holidays, and shows the exchange rate.
 2. Trip more than 16 days away: briefing uses historical averages and says so.
-3. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places with open, closed, or unknown status on holidays.
+3. Ask a short question ("Any holidays?"): a short cited answer appears; click "Full briefing" and the other sub-agents run in parallel for the full briefing.
+4. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places with open, closed, or unknown status on holidays.
 
 ## Claude Code setup
 
@@ -309,7 +309,7 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Shared: data shapes between parts, web UI, README, evals, DESIGN.md (written by hand).
 ```
 
-**Scaffolding prompt (Person A, once)**
+**Scaffolding prompt (Person A)**
 
 ```
 I'm starting our final project from the class example wikipedia-deep-research (in this folder). Read CLAUDE.md first. Do NOT write or edit DESIGN.md.
@@ -326,31 +326,3 @@ I'm starting our final project from the class example wikipedia-deep-research (i
 10. Run it locally (uv run app.py), submit a sample trip, and confirm the page streams each agent's work and shows a briefing built from the fake data. Fix anything that breaks, then commit.
 ```
 
-**Person A prompt**
-
-```
-Read CLAUDE.md. Build my parts with the OpenAI Agents SDK (Gemini via LiteLLM), each as a separate, testable module:
-1. Work from the agreed schemas.py and replace one stub at a time, keeping the app running end to end.
-2. Lead agent: parse the free-text trip request into structured fields (destination, dates, home currency, specific places), resolve the destination to coordinates, country code, and currency, then send all sub-agents out in one turn so they run in parallel.
-3. Holidays: fetch Nager.Date v4 holidays for the trip dates in code before the fan-out, including whether each is national or regional.
-4. Weather sub-agent: Open-Meteo forecast for trip days within the next 16 days, historical averages for later days; label which each day uses.
-5. Money sub-agent: current rate and 90-day trend from Frankfurter, from the user's home currency, plus cash, cards, and tipping from the country's Wikivoyage "Buy > Money" section; say so when the section is missing.
-6. Guide sub-agent: fetch the destination's Wikivoyage article and return fixed sections by heading (e.g. Get around, Stay safe). Plain section lookup only, no embeddings or vector search.
-7. Writer agent: sees only the request and the sub-agents' findings, never the raw tools. Code computes the facts and gives each an ID, the Writer cites facts by ID, and code checks the briefing and retries once if a check fails. I'll share my MLB project's Writer as a reference: adapt the pattern, don't copy it.
-Write unit tests and 10+ eval cases with known correct answers. Start with the Weather sub-agent, and show me results before continuing.
-```
-
-**Person B prompt**
-
-```
-Read CLAUDE.md. Build the places, TikTok, and closures part with the OpenAI Agents SDK (Gemini via LiteLLM):
-1. Export parser: read a TikTok data export JSON, keep ONLY the favorite videos list (link + date), discard everything else immediately. Inspect the structure and confirm field names with me first.
-2. oEmbed: fetch caption ("title") and author for each link. Cache results, add a delay between requests, handle deleted or private videos.
-3. Place extraction: LLM structured output per caption: place name, city, country, type, confidence. Use "no place found" instead of guessing.
-4. Places sub-agent (replacing the stub in its own file): combine specific places from the parsed trip request with TikTok saves that match the destination, using the data shapes agreed with my teammate.
-5. OSM lookup: find each place via Overpass and read opening_hours.
-6. Closure check: for each trip holiday, return closed ("PH off"), open with hours (holiday hours listed), or unknown (no holiday info). Match regional holidays to the place's region.
-7. Fake sample export with the same structure using public travel TikTok links, plus a "try the sample export" option in the web UI so graders don't need a TikTok account.
-8. Report the % of saves that produced a usable place.
-Start with steps 1 and 2 on about 10 links and show me results before continuing.
-```

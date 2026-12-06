@@ -1,0 +1,58 @@
+[
+  {
+    "name": "Kyoto: city article, Stay safe and Respect from the Japan article",
+    "trip": {
+      "destination": "Kyoto",
+      "country": "Japan",
+      "country_code": "JP",
+      "home_currency": "USD",
+      "local_currency": "JPY"
+    },
+    "expect": {
+      "destination_article": "Kyoto",
+      "fallback_stated": true
+    }
+  },
+  {
+    "name": "Paris: every section in the city article",
+    "trip": {
+      "destination": "Paris",
+      "country": "France",
+      "country_code": "FR",
+      "home_currency": "USD",
+      "local_currency": "EUR"
+    },
+    "expect": {
+      "destination_article": "Paris",
+      "fallback_stated": false
+    }
+  },
+  {
+    "name": "Cusco: redirect to Cuzco, Respect from the Peru article",
+    "trip": {
+      "destination": "Cusco",
+      "country": "Peru",
+      "country_code": "PE",
+      "home_currency": "USD",
+      "local_currency": "PEN"
+    },
+    "expect": {
+      "destination_article": "Cuzco",
+      "fallback_stated": true
+    }
+  },
+  {
+    "name": "Cambridge, United States: the Cambridge article is the English town, so use the country",
+    "trip": {
+      "destination": "Cambridge",
+      "country": "United States",
+      "country_code": "US",
+      "home_currency": "GBP",
+      "local_currency": "USD"
+    },
+    "expect": {
+      "destination_article": null,
+      "fallback_stated": true
+    }
+  }
+]

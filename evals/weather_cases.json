@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Kyoto in 3 days: every day is a forecast",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "home_currency": "USD", "local_currency": "JPY"},
+    "start_in_days": 3, "length_days": 4,
+    "expect": {"modes": ["forecast", "forecast", "forecast", "forecast"], "available": true}
+  },
+  {
+    "name": "Paris in 60 days: every day is a historical average, and the facts say so",
+    "trip": {"destination": "Paris", "country": "France", "country_code": "FR", "home_currency": "USD", "local_currency": "EUR"},
+    "start_in_days": 60, "length_days": 4,
+    "expect": {"modes": ["historical", "historical", "historical", "historical"], "available": true}
+  },
+  {
+    "name": "Munich from day 14 to day 18: forecast through day 15, then historical",
+    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "home_currency": "USD", "local_currency": "EUR"},
+    "start_in_days": 14, "length_days": 5,
+    "expect": {"modes": ["forecast", "forecast", "historical", "historical", "historical"], "available": true}
+  },
+  {
+    "name": "A place Open-Meteo does not know: no days, and a fact says so",
+    "trip": {"destination": "Qwxzyville", "country": "Peru", "country_code": "PE", "home_currency": "USD", "local_currency": "PEN"},
+    "start_in_days": 5, "length_days": 3,
+    "expect": {"modes": [], "available": false}
+  }
+]

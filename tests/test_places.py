@@ -228,7 +228,7 @@ class PlacesAgentTest(OverpassCase):
             [call("finish", {}, 3)],
         ])
         run = FakeRun(
-            request=TripRequest(destination="Kyoto", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
+            request=TripRequest(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
                                 home_currency="USD", local_currency="JPY", request_text="Fushimi Inari, museums",
                                 places=["Fushimi Inari"], interests=["museums"]),
             holidays=[Holiday(date=date(2027, 1, 1), name="New Year's Day", scope="national")],
@@ -251,7 +251,7 @@ class PlacesAgentTest(OverpassCase):
 
     def test_unknown_category_is_refused(self):
         model = ScriptedModel([[call("find_by_interest", {"interest": "nightlife", "category": "clubs"}, 1)], [call("finish", {}, 2)]])
-        run = FakeRun(request=TripRequest(destination="Kyoto", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
+        run = FakeRun(request=TripRequest(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
                                           home_currency="USD", local_currency="JPY", request_text="nightlife"))
         result = asyncio.run(Runner.run(places_agent.clone(model=model), "Trip: ...", context=run, max_turns=6))
         self.assertEqual(run.places.places, [])
@@ -275,7 +275,7 @@ class SavedPlacesTest(OverpassCase):
         ]}))]])
         places = ScriptedModel([[call("find_saved_places", {}, 1)], [call("finish", {}, 2)]])
         run = FakeRun(
-            request=TripRequest(destination="Kyoto", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
+            request=TripRequest(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
                                 home_currency="USD", local_currency="JPY", request_text="Kyoto trip"),
             holidays=[Holiday(date=date(2027, 1, 1), name="New Year's Day", scope="national")],
             saves=[
@@ -302,7 +302,7 @@ class SavedPlacesTest(OverpassCase):
 
     def test_no_saves_makes_no_calls(self):
         places = ScriptedModel([[call("find_saved_places", {}, 1)], [call("finish", {}, 2)]])
-        run = FakeRun(request=TripRequest(destination="Kyoto", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
+        run = FakeRun(request=TripRequest(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
                                           home_currency="USD", local_currency="JPY", request_text="Kyoto trip"))
         asyncio.run(Runner.run(places_agent.clone(model=places), "Trip: ...", context=run, max_turns=6))
         out = run.places
