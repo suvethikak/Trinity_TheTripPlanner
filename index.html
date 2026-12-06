@@ -1804,9 +1804,9 @@
                     const why = link
                         ? `From your <a href="${esc(link)}" target="_blank" rel="noopener">${p.tiktok_url ? "TikTok" : "Instagram"} save</a>`
                         : p.why && p.why !== "You named it" ? esc(p.why) : p.why ? "You named it" : "";
-                    const map = p.lat != null
-                        ? ` · <a href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}" target="_blank" rel="noopener">Map</a>`
-                        : "";
+                    // A Google search for the place (name, city, country), so reviews, photos and hours are one click away.
+                    const query = encodeURIComponent([p.name, p.city, p.country].filter(Boolean).join(" "));
+                    const map = `${why ? " · " : ""}<a href="https://www.google.com/search?q=${query}" target="_blank" rel="noopener">Search on Google</a>`;
                     const about = p.place_id ? esc(p.description || p.type) : "Couldn't be looked up right now.";
                     list.appendChild(el("li", "", `<b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${about}` +
                         (why || map ? `<br><span class="muted">${why}${map}</span>` : "")));
