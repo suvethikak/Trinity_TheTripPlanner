@@ -13,13 +13,13 @@ from fastapi.responses import FileResponse, StreamingResponse
 from context_panel import AgentContexts, PanelHooks, add_context_panel
 from holidays import load_holidays
 from llm import MODEL, SETTINGS
-from request_parser import needs_more, parse_trip
+from request_parser import TRIP_FIELDS, needs_more, parse_follow_up, parse_trip
 from schemas import TOPICS, Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import finish_guide, guide_agent, guide_groups
-from subagents.money import finish_money, local_amounts, money_agent
+from subagents.money import conversion_facts, finish_money, local_amounts, money_agent
 from subagents.places import places_agent
-from subagents.weather import finish_weather, packing_hint, weather_agent, weather_mode
-from writer import fact_book, groups_of, log_line, write_briefing
+from subagents.weather import day_facts, finish_weather, packing_hint, weather_agent, weather_mode
+from writer import fact_book, focused, groups_of, log_line, write_briefing
 
 # Traces upload to OpenAI by default, which needs an OpenAI key. We're on Gemini.
 set_tracing_disabled(True)
@@ -208,15 +208,43 @@ async def send_all(trip: TripRun, slots: list[str]) -> None:
     await asyncio.gather(*(send(wrapper, SLOTS[slot], slot, focus_for(slot, trip)) for slot in slots))
 
 
+def _next_id(facts: list[Fact] | None) -> int:
+    return max((int(f.id[1:]) for f in facts or [] if f.id[1:].isdigit()), default=0) + 1
+
+
+def answer_groups(trip: TripRun, asked: TripRequest) -> dict[str, list[Fact] | None]:
+    """The facts for the Writer. A short answer also gets facts code works out for its question: each
+    amount it names converted at the trip's rate, and each trip day's weather (so "will it rain on
+    Good Friday?" has that day to cite). The Writer does no arithmetic, so code does."""
+    groups = groups_of(replace(trip, request=asked))
+    if not focused(asked):
+        return groups
+    if groups.get("money") and trip.money:
+        groups["money"] = groups["money"] + conversion_facts(asked.request_text, trip.money, _next_id(groups["money"]))
+    if groups.get("weather") and trip.weather:
+        sources = (trip.tool_data.get("weather") or {}).get("sources") or {}
+        groups["weather"] = groups["weather"] + day_facts(trip.weather.days, trip.holidays, sources,
+                                                          _next_id(groups["weather"]))
+    return groups
+
+
+def payload_with(trip: TripRun, groups: dict[str, list[Fact] | None]) -> dict:
+    """The findings for the page, with the facts code made for this answer, so their footnotes open."""
+    payload = findings_payload(trip)
+    payload["facts"] |= {f.id: f.model_dump(mode="json") for f in fact_book(groups).values()}
+    return payload
+
+
 async def write(trip: TripRun) -> dict:
     """The Writer sees only the request and the facts, cites them by ID; code checks with one retry.
     Returns the done event's fields: the rendered markdown, the checked text with its {W1}-style IDs
     split into the page's sections, and every finding."""
-    briefing = await write_briefing(trip.request, groups_of(trip), trip.hooks)
+    groups = answer_groups(trip, trip.request)
+    briefing = await write_briefing(trip.request, groups, trip.hooks)
     print("writer:", log_line(briefing), flush=True)  # check counts only: no trip details in the logs
     notes = "".join(f"_{n}_\n\n" for n in trip.notes)
     return {"markdown": notes + briefing.markdown, "cited": briefing.cited, "notes": trip.notes,
-            "sections": split_sections(briefing.cited), "findings": findings_payload(trip)}
+            "sections": split_sections(briefing.cited), "findings": payload_with(trip, groups)}
 
 
 def show_findings(trip: TripRun) -> None:
@@ -265,17 +293,27 @@ async def full_briefing(trip: TripRun, hooks: PanelHooks) -> dict:
     return await write(trip)
 
 
-async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> dict:
-    """Answer a follow-up question about a briefed trip. The Parser reads the question (one model call)
-    for its topics; the trip's destination, dates and currency stay. Only the sub-agents those topics
-    need that have not run yet go out, in parallel from code; then the Writer gives a short answer from
-    the asked topics' facts. A question that needs nothing new costs the Parser and the Writer."""
+async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> tuple[dict, TripRun]:
+    """Answer a follow-up question about a briefed trip, and return the run to keep. The Parser reads
+    the question (one model call) for its topics, and for any change to the trip.
+
+    A question that changes the dates or the destination ("what if I go a week later?") makes a new
+    trip (retrip). Otherwise only the sub-agents the question's topics need that have not run yet go
+    out, in parallel from code, and the Writer gives a short answer from the asked topics' facts plus
+    the facts code works out for it (answer_groups). A question that needs nothing new costs the
+    Parser and the Writer; one the planner can't answer ("book me a hotel") gets no facts at all."""
     trip.hooks = hooks
     r = trip.request
-    form = {"destination": r.destination, "start_date": r.start_date, "end_date": r.end_date,
-            "home_currency": r.home_currency, "request": question}
-    parsed = await parse_trip(form, hooks)
-    topics = parsed.request.topics if parsed.request else list(TOPICS)  # unreadable: answer from everything
+    parsed, raw = await parse_follow_up(r, question, hooks, trip.today)
+    if parsed.request is None:  # the new dates or place don't work: say why, keep the trip
+        text = " ".join(parsed.problems)
+        return {"question": question, "markdown": text, "cited": text, "sections": {"intro": text},
+                "findings": findings_payload(trip)}, trip
+    new = parsed.request
+    if any(getattr(new, k) != getattr(r, k) for k in TRIP_FIELDS):
+        return await retrip(trip, new, question, parsed.notes, hooks)
+    off_topic = raw.scope == "focused" and not raw.topics
+    topics = [] if off_topic else new.topics
     # The trip now covers these topics too, so send() lets their sub-agents go and the page shows their cards
     trip.request = r.model_copy(update={"topics": [t for t in TOPICS if t in r.topics or t in topics]})
     asked = trip.request.model_copy(update={"scope": "focused", "topics": topics, "request_text": question})
@@ -283,10 +321,38 @@ async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> dict:
     print("follow-up:", json.dumps({"topics": topics, "reused": sorted(trip.called), "ran": missing}), flush=True)
     show_findings(trip)
     await send_all(trip, missing)
-    briefing = await write_briefing(asked, groups_of(replace(trip, request=asked)), hooks)
+    groups = answer_groups(trip, asked)
+    briefing = await write_briefing(asked, groups, hooks)
     print("writer:", log_line(briefing), flush=True)
     return {"question": question, "markdown": briefing.markdown, "cited": briefing.cited,
-            "sections": split_sections(briefing.cited), "findings": findings_payload(trip)}
+            "sections": split_sections(briefing.cited), "findings": payload_with(trip, groups)}, trip
+
+
+async def retrip(old: TripRun, new: TripRequest, question: str, notes: list[str], hooks: PanelHooks) -> tuple[dict, TripRun]:
+    """Brief the changed trip as a new run with the old one's scope, topics, and request, so the page
+    redraws every card for it. Findings that don't depend on what changed are reused: Money when the
+    currencies are the same (the rate is today's), Guide when the place is. Holidays, Weather, and
+    Places always run again. Sub-agents go out from code, so this costs no Lead call."""
+    r = old.request
+    same_place = (new.destination, new.country_code) == (r.destination, r.country_code)
+    request = r.model_copy(update={k: getattr(new, k) for k in (*TRIP_FIELDS, "country_code", "local_currency")}
+                           | ({} if same_place else {"places": []}))
+    trip = TripRun(hooks=hooks, request=request, today=old.today,
+                   notes=[f'You asked "{question}", so this briefing is for the changed trip.', *notes])
+    reuse = {"money": (new.home_currency, new.local_currency) == (r.home_currency, r.local_currency),
+             "guide": same_place}
+    for slot, ok in reuse.items():
+        if ok and slot in old.called:
+            setattr(trip, slot, getattr(old, slot))
+            trip.called.add(slot)
+            if slot in old.tool_data:
+                trip.tool_data[slot] = old.tool_data[slot]
+    trip.holidays, trip.holiday_facts = await load_holidays(request)
+    missing = [slot for slot in wanted(request) if slot not in trip.called]
+    print("retrip:", json.dumps({"reused": sorted(trip.called), "ran": missing}), flush=True)
+    show_findings(trip)
+    await send_all(trip, missing)
+    return {"question": question, "retrip": True, **await write(trip)}, trip
 
 
 # --- What the page draws: findings as data, and the Writer's text split by section ---
@@ -462,7 +528,9 @@ async def ask(run_id: str, question: str = ""):
             if not question.strip():
                 raise ValueError("Type a question first.")
             hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
-            queue.put_nowait({"type": "done", **await follow_up(trip, question.strip(), hooks), "scope": "focused"})
+            answer, kept = await follow_up(trip, question.strip(), hooks)
+            trips[run_id] = kept  # a changed trip replaces the old one: later questions are about it
+            queue.put_nowait({"type": "done", **answer, "scope": kept.request.scope if answer.get("retrip") else "focused"})
         except Exception as e:
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
 

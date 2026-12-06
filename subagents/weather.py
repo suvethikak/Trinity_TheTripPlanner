@@ -237,7 +237,16 @@ def finish_weather(answer: WeatherAnswer, data: dict | None) -> WeatherFindings:
     """The findings the run keeps: the model's facts, and every day exactly as the tool computed it."""
     fields = WeatherDay.model_fields
     days = [WeatherDay(**{k: v for k, v in d.items() if k in fields}) for d in (data or {}).get("days", [])]
-    return WeatherFindings(days=days, facts=answer.facts)
+    note = (data or {}).get("historical_note")
+    return WeatherFindings(days=days, facts=[f.model_copy(update={"topic": "note"}) if is_historical_note(f, note) else f
+                                             for f in answer.facts])
+
+
+def is_historical_note(fact: Fact, note: str | None) -> bool:
+    """The fact that only says the days are historical averages. The page's caption under the day
+    cards says it, so the Writer leaves it out (writer.writer_facts)."""
+    text = fact.text.strip()
+    return bool(note) and (text == note or ("not a forecast" in text.lower() and "°" not in text))
 
 
 weather_agent = Agent(
@@ -291,3 +300,27 @@ def packing_hint(days: list[WeatherDay]) -> str | None:
     if len(items) > 1:
         items[-1] = "and " + items[-1]
     return "Pack " + (", " if len(items) > 2 else " ").join(items) + "."
+
+
+# --- One fact per day, for a question about a single day ("will it rain on Good Friday?") ---
+
+
+def day_facts(days: list[WeatherDay], holidays: list, sources: dict, first_id: int) -> list[Fact]:
+    """Each trip day's numbers as a fact (W5, W6, ...), named with its weekday and any public holiday,
+    so a short answer can cite the very day asked about. Built in code from the days, never a model."""
+    names: dict = {}
+    for h in holidays:
+        names.setdefault(h.date, []).append(h.name)
+    facts = []
+    for i, d in enumerate(days):
+        label = ", ".join([d.date.strftime("%A")] + names.get(d.date, []))
+        if d.mode == "forecast":
+            chance = "" if d.rain_chance is None else f", a {d.rain_chance}% chance of rain"
+            text = (f"{d.date.isoformat()} ({label}) forecast: high {d.high}°C ({fahrenheit(d.high)}°F), "
+                    f"low {d.low}°C ({fahrenheit(d.low)}°F), {d.precipitation} mm of rain{chance}.")
+        else:
+            wet = "" if d.rain_chance is None else f", and it rained on this date in {d.rain_chance}% of past years"
+            text = (f"{d.date.isoformat()} ({label}) has averaged a high of {d.high}°C ({fahrenheit(d.high)}°F), a low "
+                    f"of {d.low}°C ({fahrenheit(d.low)}°F), and {d.precipitation} mm of rain{wet} (an average, not a forecast).")
+        facts.append(Fact(id=f"W{first_id + i}", text=text, source=sources.get(d.mode) or "Open-Meteo.com (https://open-meteo.com/, CC BY 4.0)"))
+    return facts

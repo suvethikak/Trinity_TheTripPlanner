@@ -75,14 +75,14 @@ async def fetch_holidays(request: TripRequest) -> list[Holiday]:
 
 def _regional_where(h: Holiday, request: TripRequest, region: dict | None) -> tuple[str, str]:
     """Where a regional holiday applies, and the fact's source. With the destination's region known,
-    say whether it is one of them."""
-    where = f"only in some regions of {request.country} ({', '.join(h.regions)})"
+    say whether it is one of them. The text names regions in plain words, never by code (ES-AN, DE-BY):
+    the codes stay on Holiday.regions for Places."""
+    where = f"only in some regions of {request.country}"
     if region is None:
         return where, SOURCE
-    mine = next((c for c in region["codes"] if c in h.regions), None)
-    if mine:
-        return f"{where}, including {region['name']} ({mine}), where {request.destination} is", REGION_SOURCE
-    return f"{where}, not in {region['name']} ({region['code']}), where {request.destination} is", REGION_SOURCE
+    if any(c in h.regions for c in region["codes"]):
+        return f"{where}, including {region['name']}, where {request.destination} is", REGION_SOURCE
+    return f"{where}, not in {region['name']}, where {request.destination} is", REGION_SOURCE
 
 
 def holiday_facts(holidays: list[Holiday], request: TripRequest, error: str | None = None,
