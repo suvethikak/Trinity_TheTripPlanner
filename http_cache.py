@@ -10,8 +10,10 @@ from pathlib import Path
 import httpx
 
 CACHE_DIR = Path(__file__).parent / ".cache"
-# Wikimedia asks every client for a descriptive User-Agent.
-HEADERS = {"User-Agent": "TripBriefingAgent/0.1 (student class project)"}
+# Wikimedia's robot policy (https://w.wiki/4wJS) refuses clients (HTTP 403) whose User-Agent has no
+# contact URL or email; OSM's Nominatim policy asks for an identifying one too.
+USER_AGENT = "TripBriefingAgent/0.1 (https://github.com/suvethikak/Trinity_TheTripPlanner; class project)"
+HEADERS = {"User-Agent": USER_AGENT}
 
 
 # A rate limit (429) or server error (5xx) is retried this many times before giving up, waiting
@@ -60,6 +62,8 @@ async def get_json(url: str, params: dict | None = None) -> dict:
                 await asyncio.sleep(_wait(response, attempt))
         else:
             raise Unavailable(f"{response.status_code} from {url} after {RETRIES + 1} tries")
+    if response.status_code in (401, 403):  # refused (e.g. a robot policy), not missing
+        raise Unavailable(f"{response.status_code} (refused) from {url}")
     if 400 <= response.status_code < 500:
         raise NotFound(f"{response.status_code} from {url}")
     response.raise_for_status()

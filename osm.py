@@ -22,6 +22,7 @@ from typing import Literal
 import httpx
 
 import holidays
+import http_cache
 from schemas import ClosureStatus, Holiday, Place
 
 OVERPASS_URL = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
@@ -30,7 +31,7 @@ FALLBACK_URL = os.environ.get("OVERPASS_FALLBACK_URL", "https://overpass.private
 RETRY_WAIT_SECONDS = 3.0
 REQUEST_TIMEOUT = 30  # seconds per request; queries ask the server for at most 25
 CACHE_FILE = Path(os.environ.get("CACHE_DIR", Path(tempfile.gettempdir()) / "trip-briefing")) / "overpass.json"
-USER_AGENT = "trip-briefing-agent/0.1 (class project)"
+USER_AGENT = http_cache.USER_AGENT
 SOURCE = "OpenStreetMap contributors (ODbL), via the Overpass API"
 
 NAMED_RADIUS_M = 25_000  # how far from the destination's center a named place may be

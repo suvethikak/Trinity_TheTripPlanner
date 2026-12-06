@@ -54,3 +54,15 @@ def test_404_is_notfound_without_retry(monkeypatch):
     with pytest.raises(http_cache.NotFound):
         get()
     assert calls == [404]
+
+
+def test_403_is_unavailable_not_notfound(monkeypatch):
+    """A refusal (Wikimedia's robot policy answers 403) must not read as "no such article"."""
+    calls, _ = fake_client(monkeypatch, [403])
+    with pytest.raises(http_cache.Unavailable):
+        get()
+    assert calls == [403]
+
+
+def test_user_agent_has_a_contact_url():
+    assert "https://" in http_cache.HEADERS["User-Agent"]  # Wikimedia refuses agents without one
