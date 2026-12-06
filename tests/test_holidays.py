@@ -186,3 +186,14 @@ def test_regional_holiday_fields_for_the_page(monkeypatch):
     hols, _ = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 7))))
     assert [(h.name, h.destination_region, h.reaches_destination) for h in hols] == [
         ("New Year's Day", None, None), ("Epiphany", "Bavaria", True)]
+
+
+def test_city_center_and_regions_broadest_first(monkeypatch):
+    async def get_json(url, params=None):
+        return [{"lat": "48.14", "lon": "11.58", "address": {"state": "Bavaria", "ISO3166-2-lvl10": "DE-X-1", "ISO3166-2-lvl4": "DE-BY"}}]
+
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    city = run(holidays.lookup_city("Munich", "DE"))
+    assert (city["lat"], city["lon"]) == (48.14, 11.58)
+    assert city["region"] == {"code": "DE-BY", "name": "Bavaria", "codes": ["DE-BY", "DE-X-1"]}  # lvl4 before lvl10
+    assert run(holidays.lookup_region("Munich", "DE")) == city["region"]  # cached: same answer, no second call

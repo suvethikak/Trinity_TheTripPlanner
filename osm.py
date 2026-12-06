@@ -21,6 +21,7 @@ from typing import Literal
 
 import httpx
 
+import holidays
 from schemas import ClosureStatus, Holiday, Place
 
 OVERPASS_URL = os.environ.get("OVERPASS_URL", "https://overpass-api.de/api/interpreter")
@@ -35,6 +36,7 @@ SOURCE = "OpenStreetMap contributors (ODbL), via the Overpass API"
 NAMED_RADIUS_M = 25_000  # how far from the destination's center a named place may be
 INTEREST_RADIUS_M = 5_000
 INTEREST_LIMIT = 5  # places kept per interest
+TOP_SIGHTS_LIMIT = 5  # well-known sights checked when the traveler names nothing
 
 # Interest categories the Places agent may pick from. Each maps to one OSM tag.
 INTEREST_TAGS: dict[str, tuple[str, str]] = {
@@ -66,6 +68,11 @@ INTEREST_TAGS: dict[str, tuple[str, str]] = {
     "beach": ("natural", "beach"),
 }
 CUISINE_CATEGORIES = {"restaurant", "fast_food", "cafe"}
+# Food categories Nominatim can list by special phrase ("[restaurant]") when Overpass is busy.
+# Adapted from find_restaurants in Pam the Party Planner (github.com/suvethikak/pam-the-party-planner).
+FOOD_PHRASES = {"restaurant": "restaurant", "fast_food": "fast food", "cafe": "cafe", "bar": "bar", "pub": "pub",
+                "ice_cream": "ice cream", "bakery": "bakery"}
+NEARBY_BOX_DEG = (0.03, 0.025)  # half the backup search box, lon and lat degrees: about 2.5 km each way
 
 POI_KEYS = ("tourism", "amenity", "shop", "historic", "leisure", "natural", "craft", "building")
 # A bus stop or street named "Louvre" is not the Louvre.
@@ -97,13 +104,31 @@ def _save_cache(cache: dict) -> None:
 _locks: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock]" = weakref.WeakKeyDictionary()
 
 
-async def overpass(query: str) -> list[dict]:
+@dataclass
+class Breaker:
+    """One run's map lookups stop after the first failure: a failed query has already tried three
+    times (up to ~90 s), and the next ones would wait as long. Cached answers still count."""
+
+    error: str | None = None
+
+
+async def overpass(query: str, breaker: Breaker | None = None) -> list[dict]:
     """Run one Overpass QL query and return its elements. Cached by query text.
     Queries run one at a time: Overpass allows few parallel requests per IP, and a query that
-    another tool call just ran comes from the cache."""
+    another tool call just ran comes from the cache. With a tripped breaker, only the cache answers."""
     lock = _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock())
-    async with lock:
-        return await _overpass(query)
+    async with lock:  # checked inside the lock: calls queued behind a failure fail at once
+        cache = _load_cache()
+        if query in cache:
+            return cache[query]
+        if breaker and breaker.error:
+            raise OverpassError(f"{breaker.error}; no more map lookups this run")
+        try:
+            return await _overpass(query)
+        except OverpassError as e:
+            if breaker:
+                breaker.error = str(e)
+            raise
 
 
 class _Busy(OverpassError):
@@ -131,9 +156,7 @@ async def _post(client: httpx.AsyncClient, url: str, query: str) -> list[dict]:
 
 
 async def _overpass(query: str) -> list[dict]:
-    cache = _load_cache()
-    if query in cache:
-        return cache[query]
+    """One query, not in the cache: the network, with retries, then saved to the cache."""
     # The main server, once more after a short wait, then the mirror once.
     attempts = [(OVERPASS_URL, 0.0), (OVERPASS_URL, RETRY_WAIT_SECONDS), (FALLBACK_URL, 0.0)]
     failures = []
@@ -195,7 +218,7 @@ class Destination:
 PLACE_RANK = {"city": 0, "town": 1, "municipality": 2, "village": 3}
 
 
-async def find_destination(destination: str, country_code: str) -> Destination | None:
+async def find_destination(destination: str, country_code: str, breaker: Breaker | None = None) -> Destination | None:
     """The destination's center (a city/town node in the country) and the regions it lies in."""
     name = destination.split(",")[0].strip().replace('"', "")
     cc = country_code.upper()
@@ -207,7 +230,7 @@ area["ISO3166-1"="{cc}"][admin_level=2]->.c;
 {parts}
 );
 out body 20;"""  # body: tags plus the node's lat/lon
-    elements = await overpass(query)
+    elements = await overpass(query, breaker)
     if not elements:
         return None
 
@@ -223,7 +246,7 @@ out body 20;"""  # body: tags plus the node's lat/lon
     areas = await overpass(f"""[out:json][timeout:25];
 is_in({lat},{lon})->.a;
 area.a["ISO3166-2"];
-out tags;""")
+out tags;""", breaker)
     by_level = sorted(
         (a.get("tags", {}) for a in areas),
         key=lambda t: int(t["admin_level"]) if str(t.get("admin_level", "")).isdigit() else 99,
@@ -295,7 +318,7 @@ def clean_name(name: str) -> str:
     return re.sub(r"^the\s+", "", name.strip(), flags=re.IGNORECASE)
 
 
-async def find_named(names: list[str], dest: Destination) -> dict[str, dict | None]:
+async def find_named(names: list[str], dest: Destination, breaker: Breaker | None = None) -> dict[str, dict | None]:
     """Each traveler-named place -> its best OSM element near the destination (None if not found).
     One Overpass query for all names."""
     names = [n for n in dict.fromkeys(clean_name(n) for n in names) if n]
@@ -304,29 +327,65 @@ async def find_named(names: list[str], dest: Destination) -> dict[str, dict | No
     parts = "\n".join(
         f'  nwr(around:{NAMED_RADIUS_M},{dest.lat},{dest.lon})["{key}"~"{_regex(n)}",i];' for n in names for key in NAME_KEYS
     )
-    elements = await overpass(f"[out:json][timeout:25];\n(\n{parts}\n);\nout center tags 300;")
+    elements = await overpass(f"[out:json][timeout:25];\n(\n{parts}\n);\nout center tags 300;", breaker)
     return {n: best_match(n, elements, dest) for n in names}
 
 
-async def find_interest(category: str, dest: Destination, cuisine: str | None = None) -> list[dict]:
+async def find_interest(category: str, dest: Destination, cuisine: str | None = None, breaker: Breaker | None = None) -> list[dict]:
     """Up to INTEREST_LIMIT named places of one category around the destination's center.
     Prefers places whose opening_hours mention holidays, then any opening_hours, then notable ones."""
     key, value = INTEREST_TAGS[category]
     extra = ""
     if cuisine and category in CUISINE_CATEGORIES:
-        extra = f'[cuisine~"(^|;){re.sub(r"[^a-z_]", "", cuisine.lower())}(;|$)"]'
+        extra = f'[cuisine~"(^|;){_cuisine(cuisine)}(;|$)",i]'
     query = f"""[out:json][timeout:25];
 nwr(around:{INTEREST_RADIUS_M},{dest.lat},{dest.lon})["{key}"="{value}"]["name"]{extra};
 out center tags 200;"""
-    elements = await overpass(query)
+    return sorted(await overpass(query, breaker), key=lambda el: _hours_first(el, dest))[:INTEREST_LIMIT]
 
-    def score(el):
-        tags = el["tags"]
-        hours = tags.get("opening_hours", "")
-        lat, lon = _coords(el)
-        return (-(4 * bool(re.search(r"\bPH\b", hours)) + 2 * bool(hours) + ("wikidata" in tags)), _distance_km(dest.lat, dest.lon, lat, lon))
 
-    return sorted(elements, key=score)[:INTEREST_LIMIT]
+def _cuisine(cuisine: str) -> str:
+    """Letters only, as OSM writes it ("ice cream" -> "ice_cream"), so the model can't change a query."""
+    return re.sub(r"[^a-z ]", "", cuisine.lower()).strip().replace(" ", "_")
+
+
+async def find_food_nearby(category: str, dest: Destination, cuisine: str | None = None) -> list[dict]:
+    """The backup for find_interest when Overpass is busy, for food categories only: Nominatim lists
+    up to 40 places of one kind in a box around the center, with their tags (opening_hours, cuisine).
+    It can't search by cuisine, so cuisine is filtered here. Elements come in Overpass's shape.
+    Raises holidays.NotFound or Unavailable from the API."""
+    dlon, dlat = NEARBY_BOX_DEG
+    results = await holidays.nominatim_search({
+        "q": f"[{FOOD_PHRASES[category]}]", "viewbox": ",".join(f"{v:.5f}".rstrip("0").rstrip(".") for v in (dest.lon - dlon, dest.lat + dlat, dest.lon + dlon, dest.lat - dlat)),
+        "bounded": 1, "limit": 40, "format": "jsonv2", "extratags": 1, "accept-language": "en"})
+    key, value = INTEREST_TAGS[category]
+    elements = []
+    for r in results:
+        if not r.get("name") or r.get("type") != value or r.get("osm_type") not in ("node", "way", "relation"):
+            continue
+        tags = {**(r.get("extratags") or {}), "name": r["name"], key: value}
+        elements.append({"type": r["osm_type"], "id": r["osm_id"], "lat": float(r["lat"]), "lon": float(r["lon"]), "tags": tags})
+    if cuisine and category in CUISINE_CATEGORIES:
+        wanted = _cuisine(cuisine)
+        elements = [el for el in elements if wanted in el["tags"].get("cuisine", "").lower().split(";")]
+    return sorted(elements, key=lambda el: _hours_first(el, dest))[:INTEREST_LIMIT]
+
+
+def _hours_first(el: dict, dest: Destination) -> tuple:
+    """Places whose opening_hours mention holidays, then any opening_hours, then notable ones, then nearest."""
+    tags = el["tags"]
+    hours = tags.get("opening_hours", "")
+    lat, lon = _coords(el)
+    return (-(4 * bool(re.search(r"\bPH\b", hours)) + 2 * bool(hours) + ("wikidata" in tags)), _distance_km(dest.lat, dest.lon, lat, lon))
+
+
+async def find_top_sights(dest: Destination, breaker: Breaker | None = None) -> list[dict]:
+    """Up to TOP_SIGHTS_LIMIT well-known museums and attractions near the center: ones with a
+    Wikidata entry, which stands in for "famous". Many lack holiday hours in OSM; those stay unknown."""
+    query = f"""[out:json][timeout:25];
+nwr(around:{INTEREST_RADIUS_M},{dest.lat},{dest.lon})["tourism"~"^(museum|attraction)$"]["name"]["wikidata"];
+out center tags 200;"""
+    return sorted(await overpass(query, breaker), key=lambda el: _hours_first(el, dest))[:TOP_SIGHTS_LIMIT]
 
 
 # --- Holiday check ---
@@ -380,16 +439,22 @@ def closures(place: Place, opening_hours: str | None, holidays: list[Holiday], r
     ]
 
 
-def closure_text(c: ClosureStatus, holiday_name: str) -> str:
-    when = f"on {c.holiday_date.isoformat()} ({holiday_name})"
+def place_text(rows: list[ClosureStatus], holiday_names: dict[date, str], note: str | None = None) -> str:
+    """One sentence for one place over all of its holidays (the Writer needs one P fact per place,
+    not one per holiday). A place's status is the same on every holiday: it comes from one PH rule.
+    note, e.g. "from a saved TikTok post", says where the place came from."""
+    c = rows[0]
+    days = [f"{r.holiday_date.isoformat()} ({holiday_names.get(r.holiday_date, 'a public holiday')})" for r in rows]
+    when = "on " + (days[0] if len(days) == 1 else ", ".join(days[:-1]) + " or " + days[-1])
+    name = f"{c.place}, {note}," if note else c.place
     if c.status == "closed":
-        return f'{c.place} is closed {when}: its OpenStreetMap hours say "{c.evidence}".'
+        return f'{name} is closed {when}: its OpenStreetMap hours say "{c.evidence}".'
     if c.status == "open":
         hours = f", {c.hours}" if c.hours else ""
-        return f'{c.place} is open {when}{hours}: its OpenStreetMap hours say "{c.evidence}".'
+        return f'{name} is open {when}{hours}: its OpenStreetMap hours say "{c.evidence}".'
     if c.evidence:
-        return f'It is unknown whether {c.place} is open {when}: its OpenStreetMap hours ("{c.evidence}") say nothing about public holidays.'
-    return f"It is unknown whether {c.place} is open {when}: OpenStreetMap lists no opening hours for it."
+        return f'It is unknown whether {name} is open {when}: its OpenStreetMap hours ("{c.evidence}") say nothing about public holidays.'
+    return f"It is unknown whether {name} is open {when}: OpenStreetMap lists no opening hours for it."
 
 
 def holidays_by_date(holidays: list[Holiday]) -> dict[date, str]:

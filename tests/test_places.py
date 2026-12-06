@@ -14,11 +14,12 @@ import httpx
 from agents import Model, ModelResponse, Runner, Usage
 from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText
 
+import holidays
 import osm
 import place_extraction
 from saved_posts import SavedPost
-from schemas import Holiday, PlacesFindings, TripRequest
-from subagents.places import places_agent
+from schemas import Holiday, Place, PlacesFindings, TripRequest
+from subagents.places import Lookups, _number_facts, _pick_saved, places_agent
 
 KYOTO = {"type": "node", "id": 1, "lat": 35.0, "lon": 135.75, "tags": {"place": "city", "name": "京都市", "name:en": "Kyoto", "population": "1400000"}}
 KYOTO_VILLAGE = {"type": "node", "id": 2, "lat": 36.0, "lon": 136.0, "tags": {"place": "village", "name:en": "Kyoto"}}
@@ -41,6 +42,9 @@ def fake_overpass(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"elements": AREAS})
     if "place~" in query:
         return httpx.Response(200, json={"elements": [KYOTO_VILLAGE, KYOTO] if "Kyoto" in query else []})
+    if "wikidata" in query:  # top sights
+        return httpx.Response(200, json={"elements": [MUSEUM_NO_HOURS | {"tags": {**MUSEUM_NO_HOURS["tags"], "wikidata": "Q2"}},
+                                                      MUSEUM | {"tags": {**MUSEUM["tags"], "wikidata": "Q3"}}]})
     if '"tourism"="museum"' in query:
         return httpx.Response(200, json={"elements": [MUSEUM_NO_HOURS, MUSEUM]})
     elements = [SHRINE_STOP, SHRINE] if "Fushimi" in query else []
@@ -57,14 +61,26 @@ class OverpassCase(unittest.TestCase):
         self.queries = []
         real_client = httpx.AsyncClient
 
+        self.down = False  # every Overpass server busy
+
         def handler(request):
             self.queries.append(request)
-            return fake_overpass(request)
+            return httpx.Response(429) if self.down else fake_overpass(request)
+
+        self.nominatim = []  # Nominatim answers for the destination: none by default, so Overpass finds it
+        self.nearby, self.nearby_params = [], []  # Nominatim's "[restaurant]" search, the backup for food
+
+        async def fake_nominatim(url, params=None):
+            if params["q"].startswith("["):
+                self.nearby_params.append(params)
+                return self.nearby
+            return self.nominatim
 
         patches = [
             mock.patch.object(osm, "CACHE_FILE", Path(self.tmp.name) / "overpass.json"),
             mock.patch.object(osm, "RETRY_WAIT_SECONDS", 0),
             mock.patch.object(osm.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)),
+            mock.patch.object(holidays, "get_json", fake_nominatim),
         ]
         for p in patches:
             p.start()
@@ -216,6 +232,7 @@ class FakeRun:
     holidays: list[Holiday] = field(default_factory=list)
     places: PlacesFindings | None = None
     saves: list[SavedPost] = field(default_factory=list)
+    lookups: Lookups = field(default_factory=Lookups)
 
 
 class PlacesAgentTest(OverpassCase):
@@ -296,9 +313,13 @@ class SavedPlacesTest(OverpassCase):
                          [("way/10", "tiktok", "https://www.tiktokv.com/share/video/v1/")])
         self.assertEqual([(c.place, c.status) for c in out.closures], [("Fushimi Inari Taisha", "open")])
         texts = [f.text for f in out.facts]
-        self.assertIn("Fushimi Inari Taisha comes from a saved TikTok post the traveler kept.", texts)
-        self.assertIn("Nowhere Cafe, from a saved Instagram post, was not found in OpenStreetMap near Kyoto.", texts)
-        self.assertEqual(out.facts[1].source, "https://www.instagram.com/p/ig1/")
+        # One fact per place: the saved place's holiday check says where it came from and cites the post.
+        self.assertEqual(texts, [
+            "Nowhere Cafe, from a saved Instagram post, was not found in OpenStreetMap near Kyoto.",
+            'Fushimi Inari Taisha, from a saved TikTok post, is open on 2027-01-01 (New Year\'s Day), 00:00-24:00: '
+            'its OpenStreetMap hours say "24/7".',
+        ])
+        self.assertEqual([f.source for f in out.facts], ["https://www.instagram.com/p/ig1/", "https://www.tiktokv.com/share/video/v1/"])
 
     def test_no_saves_makes_no_calls(self):
         places = ScriptedModel([[call("find_saved_places", {}, 1)], [call("finish", {}, 2)]])
@@ -312,3 +333,142 @@ class SavedPlacesTest(OverpassCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlaceFactsTest(unittest.TestCase):
+    """The Writer must use every P fact, so each place gets one fact over all of its holidays."""
+
+    def run_facts(self, holidays):
+        museum = Place(name="Kyoto National Museum", city="Kyoto", country="Japan", type="museum", source="request")
+        saved = Place(name="Nishiki Market", city="Kyoto", country="Japan", type="marketplace", source="instagram",
+                      instagram_url="https://www.instagram.com/p/ig1/")
+        found = PlacesFindings(places=[museum, saved], closures=[], facts=[])
+        for place, hours in ((museum, "Tu-Su 09:30-17:00; PH off"), (saved, "Mo-Su 09:00-18:00")):
+            found.closures += osm.closures(place, hours, holidays, [])
+        run = FakeRun(request=None, holidays=holidays, places=found)
+        return _number_facts(run).facts
+
+    def test_one_fact_per_place_over_its_holidays(self):
+        facts = self.run_facts([Holiday(date=date(2027, 1, 1), name="New Year's Day", scope="national"),
+                                Holiday(date=date(2027, 1, 2), name="Bank Holiday", scope="national")])
+        self.assertEqual([f.id for f in facts], ["P1", "P2"])
+        self.assertEqual(facts[0].text, "Kyoto National Museum is closed on 2027-01-01 (New Year's Day) or 2027-01-02 "
+                                        '(Bank Holiday): its OpenStreetMap hours say "Tu-Su 09:30-17:00; PH off".')
+        self.assertEqual(facts[0].source, osm.SOURCE)
+        self.assertTrue(facts[1].text.startswith("It is unknown whether Nishiki Market, from a saved Instagram post, is open"))
+        self.assertEqual(facts[1].source, "https://www.instagram.com/p/ig1/")
+
+    def test_no_holidays_keeps_only_where_saved_places_came_from(self):
+        facts = self.run_facts([])
+        self.assertEqual([(f.id, f.text) for f in facts],
+                         [("P1", "Nishiki Market comes from a saved Instagram post the traveler kept.")])
+
+
+KYOTO_TRIP = dict(destination="Kyoto", country="Japan", country_code="JP", start_date=date(2026, 12, 30), end_date=date(2027, 1, 3),
+                  home_currency="USD", local_currency="JPY")
+NEW_YEAR = Holiday(date=date(2027, 1, 1), name="New Year's Day", scope="national")
+NOMINATIM_KYOTO = [{"lat": "35.02", "lon": "135.76", "address": {"state": "Kyoto Prefecture", "ISO3166-2-lvl4": "JP-26"}}]
+
+
+class LookupLimitsTest(OverpassCase):
+    """The destination from Nominatim, one outage per run, saved places kept, top sights."""
+
+    def run_places(self, turns, run):
+        asyncio.run(Runner.run(places_agent.clone(model=ScriptedModel(turns)), "Trip: ...", context=run, max_turns=6))
+        return run.places
+
+    def overpass_queries(self):
+        return [dict(httpx.QueryParams(r.content.decode()))["data"] for r in self.queries]
+
+    def test_center_and_region_come_from_nominatim(self):
+        self.nominatim = NOMINATIM_KYOTO
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Fushimi Inari", places=["Fushimi Inari"]), holidays=[NEW_YEAR])
+        out = self.run_places([[call("find_places", {"names": ["Fushimi Inari Taisha"]}, 1)], [call("finish", {}, 2)]], run)
+        self.assertEqual((out.places[0].region, out.places[0].city), ("JP-26", "Kyoto"))
+        queries = self.overpass_queries()
+        self.assertEqual(len(queries), 1)  # only the place: no Overpass lookup for the city
+        self.assertIn("around:25000,35.02,135.76", queries[0])
+
+    def test_lookups_stop_after_the_first_failure(self):
+        self.nominatim, self.down = NOMINATIM_KYOTO, True
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Fushimi Inari, museums", places=["Fushimi Inari"],
+                                          interests=["museums"]), holidays=[NEW_YEAR])
+        out = self.run_places([[call("find_places", {"names": ["Fushimi Inari Taisha"]}, 1),
+                                call("find_by_interest", {"interest": "museums", "category": "museum"}, 2)],
+                               [call("finish", {}, 3)]], run)
+        self.assertEqual(len(self.queries), 3)  # one query's three tries; the second query never goes out
+        self.assertEqual([f.id for f in out.facts], ["P1"])
+        self.assertTrue(out.facts[0].text.startswith("OpenStreetMap could not be reached"))
+
+    def test_saved_places_are_kept_with_links_when_the_map_is_down(self):
+        self.nominatim, self.down = NOMINATIM_KYOTO, True
+        extraction = ScriptedModel([[message(json.dumps({"places": [
+            {"post_id": "v1", "name": "Fushimi Inari Taisha", "type": "shrine", "confidence": "high"}]}))]])
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Kyoto trip"), holidays=[NEW_YEAR],
+                      saves=[SavedPost(platform="tiktok", post_id="v1", link="https://www.tiktokv.com/share/video/v1/", caption="Fushimi Inari #kyoto")])
+        with mock.patch.object(place_extraction, "extractor", place_extraction.extractor.clone(model=extraction)):
+            out = self.run_places([[call("find_saved_places", {}, 1)], [call("finish", {}, 2)]], run)
+        self.assertEqual([(p.name, p.type, p.tiktok_url, p.osm_id) for p in out.places],
+                         [("Fushimi Inari Taisha", "shrine", "https://www.tiktokv.com/share/video/v1/", None)])
+        self.assertEqual([(f.id, f.text, f.source) for f in out.facts][1:], [
+            ("P2", "Fushimi Inari Taisha, from a saved TikTok post, could not be checked for the holidays: OpenStreetMap could not be reached.",
+             "https://www.tiktokv.com/share/video/v1/")])
+
+    def test_top_sights_when_nothing_is_named(self):
+        self.nominatim = NOMINATIM_KYOTO
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Any closures on New Year's Day?"), holidays=[NEW_YEAR])
+        out = self.run_places([[call("find_top_sights", {}, 1)], [call("finish", {}, 2)]], run)
+        self.assertEqual([p.name for p in out.places], ["Kyoto National Museum", "Tiny Museum"])  # holiday hours first
+        self.assertEqual(out.facts[0].text, "Kyoto National Museum, a well-known sight near the center of Kyoto, is closed on "
+                                            '2027-01-01 (New Year\'s Day): its OpenStreetMap hours say "Tu-Su 09:30-17:00; PH off".')
+        self.assertTrue(out.facts[1].text.startswith("It is unknown whether Tiny Museum, a well-known sight"))
+
+    def test_top_sights_need_a_holiday(self):
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="Kyoto"))
+        out = self.run_places([[call("find_top_sights", {}, 1)], [call("finish", {}, 2)]], run)
+        self.assertEqual((out.places, out.facts, self.queries), ([], [], []))
+
+
+class PickSavedTest(unittest.TestCase):
+    def test_recent_posts_first_each_name_once_and_capped(self):
+        posts = [SavedPost(platform="tiktok", post_id=i, link=f"https://x/{i}", caption="c") for i in ("new", "old")]
+        listicle = [place_extraction.CaptionPlace(post_id="old", name=f"Park {n}", type="park", confidence="high") for n in range(5)]
+        recent = [place_extraction.CaptionPlace(post_id="new", name="the Park 0", type="park", confidence="high"),
+                  place_extraction.CaptionPlace(post_id="new", name="Cafe", type="cafe", confidence="high")]
+        picked = _pick_saved(listicle + recent, posts)
+        self.assertEqual([(p.post_id, p.name) for p in picked],
+                         [("new", "the Park 0"), ("new", "Cafe"), ("old", "Park 1"), ("old", "Park 2"), ("old", "Park 3")])
+        with mock.patch("subagents.places.MAX_SAVED_PLACES", 2):
+            self.assertEqual(len(_pick_saved(listicle + recent, posts)), 2)
+
+
+def nearby(osm_id, name, kind="restaurant", **tags):
+    return {"osm_type": "node", "osm_id": osm_id, "lat": "35.01", "lon": "135.76", "name": name, "category": "amenity",
+            "type": kind, "extratags": tags}
+
+
+class FoodBackupTest(OverpassCase):
+    """Food interests fall back to Nominatim's nearby search when Overpass is down."""
+
+    def run_interest(self, args):
+        run = FakeRun(request=TripRequest(**KYOTO_TRIP, request_text="ramen", interests=["ramen"]), holidays=[NEW_YEAR])
+        model = ScriptedModel([[call("find_by_interest", args, 1)], [call("finish", {}, 2)]])
+        asyncio.run(Runner.run(places_agent.clone(model=model), "Trip: ...", context=run, max_turns=6))
+        return run.places
+
+    def test_ramen_from_the_backup_search(self):
+        self.nominatim, self.down = NOMINATIM_KYOTO, True
+        self.nearby = [nearby(1, "Pizza Place", cuisine="pizza"),
+                       nearby(2, "Ramen Ya", cuisine="Ramen;japanese", opening_hours="Mo-Su 11:00-22:00; PH off"),
+                       nearby(3, "Ramen Bus Stop", kind="bus_stop", cuisine="ramen"),
+                       nearby(4, "Noodle Bar", cuisine="ramen")]
+        out = self.run_interest({"interest": "ramen", "category": "restaurant", "cuisine": "ramen"})
+        self.assertEqual([(p.name, p.osm_id) for p in out.places], [("Ramen Ya", "node/2"), ("Noodle Bar", "node/4")])
+        self.assertEqual(self.nearby_params[0]["q"], "[restaurant]")
+        self.assertEqual(self.nearby_params[0]["viewbox"], "135.73,35.045,135.79,34.995")
+        self.assertIn("Ramen Ya is closed on 2027-01-01", " ".join(f.text for f in out.facts))
+
+    def test_no_backup_for_other_categories(self):
+        self.nominatim, self.down = NOMINATIM_KYOTO, True
+        out = self.run_interest({"interest": "museums", "category": "museum"})
+        self.assertEqual((out.places, self.nearby_params), ([], []))

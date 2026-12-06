@@ -9,20 +9,58 @@ the model never retypes data it could get wrong.
 
 Saved places: find_saved_places takes the traveler's saved TikTok and Instagram posts (run.saves),
 keeps those whose captions mention the destination (code), extracts the places they name (one
-structured-output call), and looks those up in OSM like named places.
+structured-output call), and looks those up in OSM like named places. When the map can't be
+reached, those places are still kept, with their post links, marked as not checked.
+
+Top sights: when the trip names no places and no interests, find_top_sights checks a few well-known
+museums and attractions near the center against the holidays.
+
+The destination's center and region come from Nominatim (holidays.lookup_city, which the holiday
+check may already have asked), with Overpass as the fallback. A run's map lookups stop after the
+first Overpass failure (osm.Breaker on the run), so one outage costs one set of retries, not one per tool.
+Food interests (restaurants, cafes, bakeries, ...) then fall back to a Nominatim search near the center
+(osm.find_food_nearby, adapted from Pam the Party Planner's find_restaurants).
 """
 
 import json
+from dataclasses import dataclass, field
 
 from agents import Agent, FunctionToolResult, ModelSettings, RunContextWrapper, ToolsToFinalOutputResult, function_tool
 
+import holidays
 import osm
 import place_extraction
 import saved_posts
 from llm import SETTINGS, SUBAGENT_MODEL
-from schemas import Fact, PlacesFindings
+from schemas import Fact, Place, PlacesFindings
 
 PLATFORM_NAMES = {"tiktok": "TikTok", "instagram": "Instagram"}
+# Saved places checked per trip: the Writer must cite every P fact, and one "best parks" post can name 30.
+MAX_SAVED_PLACES = 10
+MAX_PLACES_PER_POST = 3
+
+
+def _pick_saved(extracted: list, posts: list[saved_posts.SavedPost]) -> list:
+    """The saved places to check: most recent posts first, each name once, at most
+    MAX_PLACES_PER_POST from one post and MAX_SAVED_PLACES in all."""
+    order = {p.post_id: i for i, p in enumerate(posts)}  # matching() lists the most recent first
+    names, per_post, picked = set(), {}, []
+    for place in sorted(extracted, key=lambda p: order[p.post_id]):  # stable: a caption's own order stays
+        key = osm.clean_name(place.name).casefold()
+        if key in names or per_post.get(place.post_id, 0) >= MAX_PLACES_PER_POST:
+            continue
+        names.add(key)
+        per_post[place.post_id] = per_post.get(place.post_id, 0) + 1
+        picked.append(place)
+    return picked[:MAX_SAVED_PLACES]
+
+
+@dataclass
+class Lookups(osm.Breaker):
+    """A run's Places state the model never sees: the first map failure (osm.Breaker), and which
+    places are well-known sights picked by find_top_sights rather than by the traveler."""
+
+    top_sights: set[str] = field(default_factory=set)  # OSM ids
 
 
 def _findings(run) -> PlacesFindings:
@@ -33,7 +71,25 @@ def _findings(run) -> PlacesFindings:
 
 
 async def _destination(run) -> osm.Destination | None:
-    return await osm.find_destination(run.request.destination, run.request.country_code)
+    """The destination's center and regions: Nominatim first (cached for the process), else Overpass."""
+    name = run.request.destination.split(",")[0].strip()
+    try:
+        city = await holidays.lookup_city(run.request.destination, run.request.country_code)
+    except Exception:  # noqa: BLE001 - any Nominatim failure falls back to Overpass
+        city = None
+    if city and city["lat"] is not None:
+        codes = city["region"]["codes"] if city["region"] else []
+        return osm.Destination(name=name, country=run.request.country_code.upper(), lat=city["lat"], lon=city["lon"], regions=codes)
+    return await osm.find_destination(run.request.destination, run.request.country_code, run.lookups)
+
+
+def _keep_unchecked(run, name: str, kind: str, post: saved_posts.SavedPost) -> None:
+    """A saved post's place the map could not check: kept with its link, no hours (osm_id None)."""
+    link = {"tiktok_url": post.link} if post.platform == "tiktok" else {"instagram_url": post.link}
+    found = _findings(run)
+    if all((p.name, p.tiktok_url, p.instagram_url) != (name, link.get("tiktok_url"), link.get("instagram_url")) for p in found.places):
+        found.places.append(Place(name=name, city=run.request.destination, country=run.request.country,
+                                  type=kind, source=post.platform, **link))
 
 
 def _add(run, element: dict, dest: osm.Destination, post: saved_posts.SavedPost | None = None) -> dict:
@@ -64,7 +120,7 @@ async def find_places(ctx: RunContextWrapper, names: list[str]) -> str:
         dest = await _destination(run)
         if dest is None:
             return f"Could not find {run.request.destination} in OpenStreetMap."
-        matches = await osm.find_named(names, dest)
+        matches = await osm.find_named(names, dest, run.lookups)
     except osm.OverpassError as e:
         return f"{e}. Don't retry; call finish."
     found, missing = [], []
@@ -95,9 +151,16 @@ async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str,
         dest = await _destination(run)
         if dest is None:
             return f"Could not find {run.request.destination} in OpenStreetMap."
-        elements = await osm.find_interest(category, dest, cuisine)
+        elements = await osm.find_interest(category, dest, cuisine, run.lookups)
     except osm.OverpassError as e:
-        return f"{e}. Don't retry; call finish."
+        if category not in osm.FOOD_PHRASES:
+            return f"{e}. Don't retry; call finish."
+        try:  # food: Nominatim can still list places nearby, with their hours
+            elements = await osm.find_food_nearby(category, dest, cuisine)
+        except Exception:  # noqa: BLE001 - Nominatim busy too
+            return f"{e}. Don't retry; call finish."
+        if not elements:  # a smaller search than Overpass's: "none here" would overstate it
+            return f"{e}. The backup search found no {category.replace('_', ' ')} places. Don't retry; call finish."
     if not elements:
         _findings(run).facts.append(
             Fact(id="", text=f"OpenStreetMap lists no named {category.replace('_', ' ')} places near the center of {dest.name} for \"{interest}\".", source=osm.SOURCE)
@@ -116,18 +179,22 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
     stats = {"saved_posts": len(saves), "with_caption": sum(1 for p in saves if p.caption), "mention_destination": len(posts)}
     if not posts:
         return json.dumps({**stats, "found": []})
+    extracted = await place_extraction.extract(posts, run.request.destination, hooks=getattr(run, "hooks", None))
+    stats["places_in_captions"] = len(extracted)
+    extracted = _pick_saved(extracted, posts)
+    stats["places_checked"] = len(extracted)
+    if not extracted:
+        return json.dumps({**stats, "found": []})
+    by_id = {p.post_id: p for p in posts}
     try:
-        extracted = await place_extraction.extract(posts, run.request.destination, hooks=getattr(run, "hooks", None))
-        stats["places_in_captions"] = len(extracted)
-        if not extracted:
-            return json.dumps({**stats, "found": []})
         dest = await _destination(run)
         if dest is None:
-            return f"Could not find {run.request.destination} in OpenStreetMap."
-        matches = await osm.find_named([p.name for p in extracted], dest)
-    except osm.OverpassError as e:
-        return f"{e}. Don't retry; call finish."
-    by_id = {p.post_id: p for p in posts}
+            raise osm.OverpassError(f"Could not find {run.request.destination} in OpenStreetMap")
+        matches = await osm.find_named([p.name for p in extracted], dest, run.lookups)
+    except osm.OverpassError as e:  # keep the places with their links, unchecked
+        for place in extracted:
+            _keep_unchecked(run, place.name, place.type, by_id[place.post_id])
+        return json.dumps({**stats, "error": str(e), "kept_unchecked": [p.name for p in extracted]}) + " Don't retry; call finish."
     found, missing = [], []
     for place in extracted:
         post = by_id[place.post_id]
@@ -139,11 +206,26 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
                 Fact(id="", text=f"{place.name}, from {where}, was not found in OpenStreetMap near {dest.name}.", source=post.link)
             )
             continue
-        summary = _add(run, element, dest, post)
-        found.append({**summary, "from": where})
-        _findings(run).facts.append(Fact(id="", text=f"{summary['name']} comes from {where} the traveler kept.", source=post.link))
+        found.append({**_add(run, element, dest, post), "from": where})
     stats["found_in_osm"] = len(found)
     return json.dumps({**stats, "found": found, "not_found": missing})
+
+
+@function_tool
+async def find_top_sights(ctx: RunContextWrapper) -> str:
+    """Check a few well-known museums and attractions near the destination's center against the trip's holidays. Only for a trip that names no places and no interests."""
+    run = ctx.context
+    if not run.holidays:
+        return "No public holidays fall in the trip: nothing to check. Call finish."
+    try:
+        dest = await _destination(run)
+        if dest is None:
+            return f"Could not find {run.request.destination} in OpenStreetMap."
+        elements = await osm.find_top_sights(dest, run.lookups)
+    except osm.OverpassError as e:
+        return f"{e}. Don't retry; call finish."
+    run.lookups.top_sights |= {f"{el['type']}/{el['id']}" for el in elements}
+    return json.dumps({"found": [_add(run, el, dest) for el in elements]})
 
 
 @function_tool
@@ -153,11 +235,31 @@ def finish(ctx: RunContextWrapper) -> str:
 
 
 def _number_facts(run) -> PlacesFindings:
-    """Not-found notes, then one fact per closure, numbered P1, P2, ..."""
+    """Numbered P1, P2, ...: a note when the map could not be reached, the not-found notes, then one
+    fact per place (the Writer must use every P fact, so a place gets one fact over all its holidays,
+    not one per holiday). A place from a saved post cites the post's link. Without holidays in the
+    trip, a saved place's fact just says where it came from; a well-known sight needs none."""
     found = _findings(run)
     names = osm.holidays_by_date(run.holidays)
     facts = [f for f in found.facts if f.id == ""]
-    facts += [Fact(id="", text=osm.closure_text(c, names.get(c.holiday_date, "a public holiday")), source=osm.SOURCE) for c in found.closures]
+    if run.lookups.error:
+        facts.insert(0, Fact(id="", text="OpenStreetMap could not be reached, so opening hours on the holidays were not checked for every place.",
+                             source=osm.SOURCE))
+    for place in found.places:
+        link = place.tiktok_url or place.instagram_url
+        if link:
+            note = f"from a saved {PLATFORM_NAMES[place.source]} post"
+        elif place.osm_id in run.lookups.top_sights:
+            note = f"a well-known sight near the center of {place.city}"
+        else:
+            note = None
+        rows = [c for c in found.closures if c.place == place.name]
+        if rows:
+            facts.append(Fact(id="", text=osm.place_text(rows, names, note), source=link or osm.SOURCE))
+        elif link and place.osm_id is None and run.holidays:
+            facts.append(Fact(id="", text=f"{place.name}, {note}, could not be checked for the holidays: OpenStreetMap could not be reached.", source=link))
+        elif link:
+            facts.append(Fact(id="", text=f"{place.name} comes {note} the traveler kept.", source=link))
     found.facts = [f.model_copy(update={"id": f"P{i}"}) for i, f in enumerate(facts, 1)]
     return found
 
@@ -182,8 +284,9 @@ public holidays and write the findings; you choose what to look up.
    signposted: "the Louvre" -> "Louvre", "that famous fox shrine" -> "Fushimi Inari Taisha".
 3. For each interest the trip names, call find_by_interest once, with the closest category (and a
    cuisine for food, e.g. "ramen"). Skip interests no category fits, like "nightlife" or "history".
+4. If the trip names no places and no interests, call find_top_sights once.
 Make all of these calls in the same turn.
-4. When every lookup has returned, call finish, alone.""",
+5. When every lookup has returned, call finish, alone.""",
     model=SUBAGENT_MODEL,
     # "required": the model can only end by calling finish, which hands in the code-built findings.
     model_settings=SETTINGS.resolve(ModelSettings(tool_choice="required")),
@@ -191,5 +294,5 @@ Make all of these calls in the same turn.
     tool_use_behavior=stop_at_finish,
     # No output_type: Gemini rejects forced tool calls (tool_choice="required") together with a JSON
     # response format. The findings come from code through finish, so the model never writes them.
-    tools=[find_saved_places, find_places, find_by_interest, finish],
+    tools=[find_saved_places, find_places, find_by_interest, find_top_sights, finish],
 )

@@ -9,8 +9,9 @@ asks OpenStreetMap's Nominatim which region (ISO 3166-2) a city is in. Places ca
 fill Place.region. Nominatim's usage policy (https://operations.osmfoundation.org/policies/nominatim/):
 at most 1 request per second for the whole app, an identifying User-Agent (http_cache.HEADERS),
 results cached, light use only, and "© OpenStreetMap contributors" shown wherever its data is
-used. So: one call per city per process, only when the trip has a regional holiday, spaced at
-least NOMINATIM_GAP_SECONDS apart; a failed lookup keeps the codes-only wording."""
+used. So: one call per city per process (when the trip has a regional holiday, or when Places needs
+the city's center), spaced at least NOMINATIM_GAP_SECONDS apart; a failed lookup keeps the
+codes-only wording."""
 
 import asyncio
 import time
@@ -25,35 +26,65 @@ NOMINATIM = "https://nominatim.openstreetmap.org/search"
 REGION_SOURCE = f"{SOURCE}; destination's region from Nominatim, © OpenStreetMap contributors (ODbL)"
 NOMINATIM_GAP_SECONDS = 1.1  # the policy allows at most 1 request per second
 
-_regions: dict[tuple[str, str], dict | None] = {}  # (city, country code) -> region, kept for the process
+_regions: dict[tuple[str, str], dict | None] = {}  # (city, country code) -> lookup_city, kept for the process
 _locks: dict[asyncio.AbstractEventLoop, asyncio.Lock] = {}  # one per event loop (tests run several)
 _last_nominatim_call = 0.0
 
 
-async def lookup_region(city: str, country_code: str) -> dict | None:
-    """The city's region as {"code": "DE-BY", "name": "Bavaria", "codes": [...every ISO 3166-2 level]},
-    or None if Nominatim doesn't know the city. Raises NotFound or Unavailable from the API."""
+def _level(key: str) -> int:
+    """ISO3166-2-lvl4 -> 4: sort levels as numbers, so lvl10 comes after lvl4."""
+    return int(key.rsplit("lvl", 1)[1]) if key.rsplit("lvl", 1)[-1].isdigit() else 99
+
+
+async def _spaced_get(params: dict) -> list:
+    """One Nominatim search, NOMINATIM_GAP_SECONDS after the last. Call it holding the lock."""
     global _last_nominatim_call
+    wait = _last_nominatim_call + NOMINATIM_GAP_SECONDS - time.monotonic()
+    if wait > 0:
+        await asyncio.sleep(wait)
+    try:
+        return await get_json(NOMINATIM, params)
+    finally:
+        _last_nominatim_call = time.monotonic()
+
+
+async def nominatim_search(params: dict) -> list:
+    """A Nominatim search under the app-wide limit of one request per second (osm.find_food_nearby
+    uses it when Overpass is busy). Raises NotFound or Unavailable from the API."""
+    async with _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock()):
+        return await _spaced_get(params)
+
+
+async def lookup_city(city: str, country_code: str) -> dict | None:
+    """The city's center and region: {"lat": 48.1, "lon": 11.6, "region": lookup_region's dict or None},
+    or None if Nominatim doesn't know the city. lat/lon are None when Nominatim gives none.
+    Places reuses this for the destination's center. Raises NotFound or Unavailable from the API."""
     key = (city.strip().lower(), country_code.upper())
     if key in _regions:
         return _regions[key]
     lock = _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock())
     async with lock:  # one request at a time, NOMINATIM_GAP_SECONDS apart
-        if key in _regions:
+        if key in _regions:  # another call looked it up while this one waited
             return _regions[key]
-        wait = _last_nominatim_call + NOMINATIM_GAP_SECONDS - time.monotonic()
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            data = await get_json(NOMINATIM, {"q": city, "countrycodes": country_code.lower(), "format": "jsonv2",
-                                              "addressdetails": 1, "limit": 1, "accept-language": "en"})
-        finally:
-            _last_nominatim_call = time.monotonic()
-    address = data[0].get("address", {}) if data else {}
-    codes = [v for k, v in sorted(address.items()) if k.startswith("ISO3166-2-lvl")]
-    region = {"code": codes[0], "name": address.get("state") or address.get("region") or codes[0], "codes": codes} if codes else None
-    _regions[key] = region
-    return region
+        data = await _spaced_get({"q": city, "countrycodes": country_code.lower(), "format": "jsonv2",
+                                  "addressdetails": 1, "limit": 1, "accept-language": "en"})
+    found = None
+    if data:
+        address = data[0].get("address", {})
+        levels = sorted((k for k in address if k.startswith("ISO3166-2-lvl")), key=_level)
+        codes = [address[k] for k in levels]  # broadest first
+        region = {"code": codes[0], "name": address.get("state") or address.get("region") or codes[0], "codes": codes} if codes else None
+        lat, lon = data[0].get("lat"), data[0].get("lon")
+        found = {"lat": float(lat) if lat is not None else None, "lon": float(lon) if lon is not None else None, "region": region}
+    _regions[key] = found
+    return found
+
+
+async def lookup_region(city: str, country_code: str) -> dict | None:
+    """The city's region as {"code": "DE-BY", "name": "Bavaria", "codes": [...every ISO 3166-2 level]},
+    or None if Nominatim doesn't know the city. Raises NotFound or Unavailable from the API."""
+    found = await lookup_city(city, country_code)
+    return found["region"] if found else None
 
 
 async def fetch_holidays(request: TripRequest) -> list[Holiday]:

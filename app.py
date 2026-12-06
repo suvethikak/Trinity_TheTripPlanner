@@ -20,7 +20,7 @@ from saved_posts import SavedPost, load_folder
 from schemas import TOPICS, Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import finish_guide, guide_agent, guide_groups
 from subagents.money import conversion_facts, finish_money, local_amounts, money_agent
-from subagents.places import places_agent
+from subagents.places import Lookups, places_agent
 from subagents.weather import day_facts, finish_weather, packing_hint, weather_agent, weather_mode
 from writer import fact_book, focused, groups_of, log_line, write_briefing
 
@@ -53,6 +53,7 @@ class TripRun:
     money: MoneyFindings | None = None
     guide: GuideFindings | None = None
     places: PlacesFindings | None = None
+    lookups: Lookups = field(default_factory=Lookups)  # Places: map failures and well-known sights, see subagents/places.py
     tool_data: dict[str, dict] = field(default_factory=dict)  # each sub-agent tool's full data, see llm.keep_tool_data
     tool_calls: dict[str, int] = field(default_factory=dict)  # sub-agent tool calls, see llm.first_call
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
