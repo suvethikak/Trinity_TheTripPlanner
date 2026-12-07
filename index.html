@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Trinity the Trip Planner</title>
         <style>
-            /* Travel theme: one deep-teal accent on a warm off-white page, white rounded cards */
+            /* Base styles; the airport theme further down sets the colours */
             :root {
                 --accent: #8a2c14;
                 --accent-dark: #6e210e;
@@ -425,43 +425,13 @@
                 white-space: nowrap;
             }
 
-            /* Trip header card: the front of a postcard, with an airmail border and a postmark */
+            /* Trip header card (restyled as a boarding pass in the airport theme below) */
             #trip-card {
-                position: relative;
-                background: #fffaf0;
-                color: var(--ink);
-                border: 12px solid transparent;
-                border-image: repeating-linear-gradient(45deg, #c0392b 0 10px, #fffaf0 10px 20px, #1d4ed8 20px 30px, #fffaf0 30px 40px) 12;
-                padding: 1.2rem 1.4rem;
                 margin-bottom: 1.5rem;
-                display: flex;
-                flex-direction: column;
-                gap: 0.9rem;
-            }
-            #trip-card .trip-top {
-                padding-right: 7.5rem; /* room for the postmark */
-                min-height: 5.5rem;
-            }
-            #trip-card .dest {
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: 2rem;
-                font-weight: 700;
-                color: var(--accent-dark);
-                line-height: 1.15;
             }
             #trip-card .when {
                 font-size: 0.95rem;
                 color: var(--muted);
-                margin-top: 0.2rem;
-            }
-            .postmark {
-                position: absolute;
-                top: 0.6rem;
-                right: 0.8rem;
-                width: 6.2rem;
-                height: 6.2rem;
-                color: rgba(31, 41, 51, 0.55);
-                transform: rotate(-12deg);
             }
             #strip {
                 margin-bottom: 1.25rem;
@@ -480,7 +450,7 @@
                 margin-top: 1rem;
             }
             .prompt-row .msg {
-                font-family: Georgia, "Times New Roman", serif;
+                font-family: system-ui, sans-serif;
                 font-size: 1.05rem;
                 line-height: 1.6;
                 white-space: pre-wrap;
@@ -490,7 +460,7 @@
                 font-size: 0.75rem;
                 text-transform: uppercase;
                 letter-spacing: 0.12em;
-                color: #8a4b0f;
+                color: var(--accent);
                 margin-right: 0.4rem;
             }
             .prompt-row .msg i {
@@ -609,11 +579,10 @@
                 font-weight: 600;
             }
 
-            /* Section blocks: the backs of postcards, cream paper with an accent stripe and
-               a faint divider line */
+            /* Section blocks: a card with an accent stripe */
             .block {
                 position: relative;
-                background: #fffdf7;
+                background: #fff;
                 border: 1px solid #e8dfcf;
                 border-left: 5px solid var(--accent);
                 box-shadow: 0 1px 2px rgba(60, 40, 10, 0.05), 0 10px 22px rgba(60, 40, 10, 0.08);
@@ -1097,187 +1066,536 @@
                 margin-top: 0.4rem;
             }
 
-            /* ===== Postcard theme for the whole page: postcards on a kraft-paper desk ===== */
+            /* ===== Airport theme for the whole page: a terminal with wayfinding signs ===== */
+            :root {
+                --accent: #0a4d8c;
+                --accent-dark: #083a6b;
+                --accent-soft: #e2edf8;
+                --sign: #ffc629;
+                --navy: #0b1f3a;
+                --page: #eef2f6;
+                --card-2: #f7f9fb;
+                --line: #dbe2ea;
+            }
             body {
-                background-color: #e6dac4;
-                background-image: radial-gradient(rgba(110, 80, 40, 0.07) 1px, transparent 1.2px),
-                    linear-gradient(180deg, #ece2cf 0%, #e1d3ba 100%);
-                background-size: 7px 7px, 100% 100%;
+                background-color: var(--page);
+                background-image: linear-gradient(180deg, #dfe9f3 0, #eef2f6 22rem),
+                    repeating-linear-gradient(90deg, transparent 0 119px, rgba(11, 31, 58, 0.035) 119px 120px);
                 background-attachment: fixed;
-                padding-top: 2.5rem;
             }
-            /* the airmail stripe along the top edge of the page */
-            body::before {
-                content: "";
-                position: fixed;
-                inset: 0 0 auto 0;
-                height: 8px;
-                z-index: 20;
-                background: repeating-linear-gradient(45deg, #c0392b 0 14px, #fffaf0 14px 28px, #1d4ed8 28px 42px, #fffaf0 42px 56px);
-            }
-            section.box {
-                background: #fffaf0;
-                border: 1px solid #e3d5bc;
-                border-radius: 4px;
-                box-shadow: 0 1px 2px rgba(60, 40, 10, 0.08), 0 14px 30px rgba(60, 40, 10, 0.12);
-            }
-            h1,
-            h2,
-            #trip-card .dest {
-                font-family: Georgia, "Times New Roman", serif;
+            /* the header is an overhead wayfinding sign */
+            header {
+                background: var(--navy);
+                color: #fff;
+                border-radius: 10px;
+                padding: 0.85rem 1.1rem;
+                box-shadow: 0 10px 24px rgba(11, 31, 58, 0.25);
+                border-bottom: 4px solid var(--sign);
             }
             h1 {
-                font-size: 1.7rem;
+                font-size: 1.45rem;
                 letter-spacing: 0.01em;
             }
             h1 .sub {
-                font-family: Georgia, "Times New Roman", serif;
-                font-style: italic;
+                color: #b8c4d4;
             }
-            h2 {
-                font-size: 0.8rem;
-                letter-spacing: 0.18em;
-                color: #8a4b0f;
+            header button.link {
+                color: var(--sign);
             }
-            /* the logo sits in a perforated stamp */
-            .brand .logo.stamp-edge {
-                background: #fffaf0;
-                padding: 0.45rem;
-                box-shadow: 0 2px 6px rgba(60, 40, 10, 0.15);
-                -webkit-mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
-                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
-                mask: radial-gradient(circle 3px at 50% 50%, transparent 2.5px, #000 3px) -3px -3px / 8px 8px,
-                    linear-gradient(#000, #000) 4px 4px / calc(100% - 8px) calc(100% - 8px) no-repeat;
+            .brand .logo {
+                background: var(--sign);
+                color: var(--navy);
+                border-radius: 8px;
+                padding: 0.35rem;
+            }
+            .brand .logo svg {
+                width: 2.6rem;
+                height: 2.6rem;
+            }
+            .brand .logo .orbit path {
+                fill: var(--navy);
+            }
+            section.box {
+                background: #fff;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                box-shadow: 0 1px 2px rgba(11, 31, 58, 0.06), 0 10px 24px rgba(11, 31, 58, 0.07);
+            }
+            /* section headings as small signs: yellow on navy */
+            section.box > h2 {
+                display: inline-flex;
+                justify-content: flex-start;
+                background: var(--navy);
+                color: var(--sign);
+                padding: 0.35rem 0.7rem;
+                border-radius: 5px;
+                font-size: 0.75rem;
+                letter-spacing: 0.14em;
+            }
+            section.box > h2 #status {
+                color: #b8c4d4;
+            }
+            h2 .i {
+                color: var(--sign);
             }
 
-            /* The trip form: the back of a postcard. Message on the left, address on the right */
+            /* The trip form: a check-in kiosk. Message on the left, flight details on the right */
             .pc-grid {
                 display: grid;
                 grid-template-columns: 1.25fr 1fr;
                 gap: 0 1.75rem;
             }
             .pc-addr {
-                position: relative;
-                border-left: 1px solid #d8c9ae;
+                border-left: 1px dashed var(--line);
                 padding-left: 1.5rem;
             }
+            #task label {
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                font-size: 0.68rem;
+                font-weight: 600;
+            }
             #task textarea {
-                border: none;
-                line-height: 2rem;
-                padding: 0.2rem 0 0;
-                background: repeating-linear-gradient(transparent 0 calc(2rem - 1px), #e0d1b6 calc(2rem - 1px) 2rem);
-                background-attachment: local;
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: 1.05rem;
+                margin-top: 0.35rem;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 0.7rem 0.8rem;
+                background: var(--card-2);
+                line-height: 1.55;
                 min-height: 12rem;
             }
-            #task textarea:focus {
-                outline: 2px solid var(--accent);
-                outline-offset: 2px;
-            }
             #task input {
-                border-bottom: 1px solid #cdbd9f;
+                border-bottom: 2px solid var(--line);
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: 0.95rem;
             }
-            #task .pc-addr > label:first-of-type {
-                margin-right: 4.5rem; /* room for the stamp */
+            #task textarea:focus {
+                border-color: var(--accent);
+                outline: 2px solid var(--accent-soft);
             }
-            .stamp-slot {
-                position: absolute;
-                top: 0;
-                right: 0;
-                width: 3.6rem;
-                height: 4.2rem;
-                border: 1.5px dashed #c4b18e;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                color: #a08a63;
-            }
-            .stamp-slot svg {
-                width: 1.6rem;
-                height: 1.6rem;
-            }
-            /* "Plan my trip" as a rubber-stamp postmark */
+            /* "Check in" as a yellow airport sign */
             #run {
                 margin-top: 1.4rem;
-                background: transparent;
-                color: #9b1c1c;
-                border: 2px solid #9b1c1c;
-                border-radius: 999px;
-                padding: 0.7rem 1.4rem;
-                font-weight: 700;
+                width: 100%;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.5rem;
+                background: var(--sign);
+                color: var(--navy);
+                font-weight: 800;
                 letter-spacing: 0.14em;
-                box-shadow: inset 0 0 0 3px #fffaf0, inset 0 0 0 4px rgba(155, 28, 28, 0.5);
-                transform: rotate(-2deg);
+                border-radius: 8px;
+                box-shadow: 0 3px 0 #d9a400;
             }
             #run:hover {
-                background: #9b1c1c;
-                color: #fff;
-            }
-            #run:disabled {
-                transform: none;
+                background: #ffd45c;
             }
             /* example trips as luggage tags */
             button.chip {
                 position: relative;
-                background: #f3e2c0;
-                color: #5c3b0b;
-                border: 1px solid #d6b67c;
+                background: #fff;
+                color: var(--navy);
+                border: 1px solid #c3cfdc;
+                border-left: 4px solid var(--accent);
                 border-radius: 4px 16px 16px 4px;
                 padding: 0.4rem 0.85rem 0.4rem 1.5rem;
             }
             button.chip::before {
                 content: "";
                 position: absolute;
-                left: 0.55rem;
+                left: 0.5rem;
                 top: 50%;
                 width: 0.4rem;
                 height: 0.4rem;
                 margin-top: -0.2rem;
                 border-radius: 50%;
-                background: #fffaf0;
-                box-shadow: inset 0 0 0 1px #c9a86a;
+                background: var(--page);
+                box-shadow: inset 0 0 0 1px #9fb0c3;
             }
             button.chip:hover {
-                background: #efd7a8;
-                border-color: #b9934f;
+                background: var(--accent-soft);
+                border-color: var(--accent);
             }
-            .examples span {
-                font-family: Georgia, "Times New Roman", serif;
-                font-style: italic;
-                color: #6b5a3e;
-            }
-
-
-            /* buttons and links in the paper style */
             button {
-                border-radius: 4px;
+                border-radius: 6px;
             }
             button.quiet {
-                background: #fffaf0;
-                border-color: #cdbd9f;
+                background: #fff;
+                border-color: #c3cfdc;
             }
             #question {
-                background: #fffdf7;
-                border-color: #d8c9ae;
-                border-radius: 4px;
-            }
-            .qa-card {
-                background: #fffdf7;
-                border-color: #e3d5bc;
-                border-radius: 4px;
+                border-radius: 6px;
             }
 
-            /* the footer as the postcard's printed fine print */
-            footer {
-                font-family: Georgia, "Times New Roman", serif;
-                text-align: center;
-                color: #5f5140;
-                border-top: 1px dashed #b9a684;
-                padding-top: 1rem;
+            /* Trip header card: a boarding pass with a tear-off stub */
+            #trip-card {
+                position: relative;
+                display: grid;
+                grid-template-columns: 1fr 9.5rem;
+                background: #fff;
+                border: 1px solid #c3cfdc;
+                border-radius: 12px;
+                border-image: none;
+                padding: 0;
+                gap: 0;
+                overflow: hidden;
+                box-shadow: 0 8px 20px rgba(11, 31, 58, 0.1);
             }
-            footer a {
-                color: #7a3e0c;
+            #trip-card .bp-band {
+                grid-column: 1 / -1;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                background: var(--navy);
+                color: #fff;
+                padding: 0.45rem 1.1rem;
+                font-size: 0.7rem;
+                font-weight: 700;
+                letter-spacing: 0.18em;
+                text-transform: uppercase;
+            }
+            #trip-card .bp-band b {
+                color: var(--sign);
+            }
+            #trip-card .trip-top {
+                padding: 1rem 1.2rem 1.1rem;
+                min-height: 0;
+            }
+            #trip-card .bp-route {
+                display: flex;
+                align-items: center;
+                gap: 0.8rem;
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: 1.9rem;
+                font-weight: 800;
+                color: var(--navy);
+                letter-spacing: 0.04em;
+            }
+            #trip-card .bp-route .i {
+                color: var(--accent);
+                width: 1.3rem;
+                height: 1.3rem;
+            }
+            #trip-card .dest {
+                font-family: system-ui, sans-serif;
+                font-size: 1.15rem;
+                color: var(--ink);
+                margin-top: 0.2rem;
+            }
+            #trip-card .when {
+                margin-top: 0.15rem;
+            }
+            #trip-card .bp-stub {
+                position: relative;
+                border-left: 2px dashed #c3cfdc;
+                padding: 0.9rem 0.9rem 0.8rem;
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: 0.72rem;
+                color: var(--muted);
+                display: flex;
+                flex-direction: column;
+                gap: 0.35rem;
+            }
+            /* the half-circle notches where the stub tears off */
+            #trip-card .bp-stub::before,
+            #trip-card .bp-stub::after {
+                content: "";
+                position: absolute;
+                left: -0.6rem;
+                width: 1.1rem;
+                height: 1.1rem;
+                border-radius: 50%;
+                background: #fff;
+                border: 1px solid #c3cfdc;
+            }
+            #trip-card .bp-stub::before {
+                top: -0.6rem;
+            }
+            #trip-card .bp-stub::after {
+                bottom: -0.6rem;
+            }
+            #trip-card .bp-stub b {
+                display: block;
+                color: var(--navy);
+                font-size: 0.95rem;
+            }
+            #trip-card .barcode {
+                margin-top: auto;
+                height: 2.2rem;
+                background: repeating-linear-gradient(90deg, var(--navy) 0 2px, transparent 2px 4px, var(--navy) 4px 5px, transparent 5px 8px, var(--navy) 8px 11px, transparent 11px 12px);
+            }
+            .prompt-row .msg {
+                font-family: system-ui, sans-serif;
+                font-size: 1rem;
+            }
+            .prompt-row .msg b {
+                color: var(--accent);
+            }
+            #strip .stat {
+                background: var(--accent-soft);
+            }
+
+            /* Section blocks: clean cards with a coloured stripe */
+            .block {
+                background: #fff;
+                border: 1px solid var(--line);
+                border-left: 5px solid var(--stripe, var(--accent));
+                border-radius: 10px;
+                box-shadow: 0 1px 2px rgba(11, 31, 58, 0.05), 0 8px 18px rgba(11, 31, 58, 0.06);
+            }
+            .block::after {
+                display: none;
+            }
+            .examples span {
+                color: var(--muted);
+            }
+            .qa-card {
+                border-radius: 8px;
+            }
+            footer {
+                text-align: center;
+                color: var(--muted);
+                border-top: 1px solid var(--line);
+                padding-top: 1rem;
+                font-size: 0.8rem;
+            }
+
+            /* ===== Landing: a plane touches down, then the terminal doors open ===== */
+            #landing {
+                position: fixed;
+                inset: 0;
+                z-index: 100;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: flex-start;
+                padding-top: 12vh;
+                text-align: center;
+                color: #fff;
+                background: linear-gradient(180deg, #0b1f3a 0%, #24497a 38%, #f29e6d 62%, #ffd9a8 70%, #3b4756 70.2%, #2a333f 100%);
+            }
+            body.landing-open {
+                overflow: hidden;
+            }
+            #landing .cloud {
+                position: absolute;
+                height: 2.2rem;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.16);
+                animation: drift linear infinite;
+            }
+            @keyframes drift {
+                from {
+                    transform: translateX(110vw);
+                }
+                to {
+                    transform: translateX(-40vw);
+                }
+            }
+            /* terminal and tower on the horizon */
+            #landing .skyline {
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 30%;
+                height: 9rem;
+                color: #1a2431;
+            }
+            #landing .skyline svg {
+                width: 100%;
+                height: 100%;
+            }
+            /* runway in perspective */
+            #landing .runway {
+                position: absolute;
+                left: 50%;
+                bottom: 0;
+                width: 120vw;
+                height: 30%;
+                transform: translateX(-50%);
+                background: #20262f;
+                clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+            }
+            #landing .runway::before {
+                content: "";
+                position: absolute;
+                left: 50%;
+                top: 0;
+                bottom: 0;
+                width: 1.1%;
+                transform: translateX(-50%);
+                background: repeating-linear-gradient(180deg, #f5f5f5 0 9%, transparent 9% 20%);
+                animation: rollout 0.7s linear infinite;
+                animation-play-state: paused;
+            }
+            #landing.touched .runway::before {
+                animation-play-state: running;
+                animation-iteration-count: 3;
+            }
+            @keyframes rollout {
+                to {
+                    background-position: 0 4rem;
+                }
+            }
+            #landing .lights {
+                position: absolute;
+                left: 0;
+                right: 0;
+                bottom: 30%;
+                height: 4px;
+                background: repeating-linear-gradient(90deg, #ffe08a 0 4px, transparent 4px 26px);
+                animation: lights 1.2s steps(2) infinite;
+            }
+            @keyframes lights {
+                50% {
+                    opacity: 0.35;
+                }
+            }
+            /* the plane glides in from the top right and touches down on the runway */
+            #landing .jet {
+                position: absolute;
+                left: 50%;
+                bottom: 22%;
+                width: min(28rem, 70vw);
+                margin-left: calc(min(28rem, 70vw) / -2);
+                animation: approach 3.2s cubic-bezier(0.2, 0.7, 0.3, 1) 0.2s both;
+                filter: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.35));
+            }
+            @keyframes approach {
+                from {
+                    transform: translate(70vw, -55vh) scale(0.25) rotate(-8deg);
+                }
+                80% {
+                    transform: translate(0, -1.5rem) scale(1) rotate(-3deg);
+                }
+                to {
+                    transform: translate(0, 0) scale(1) rotate(0deg);
+                }
+            }
+            #landing .copy {
+                position: relative;
+                z-index: 2;
+                animation: rise 0.9s ease-out 2.6s both;
+            }
+            #landing .kicker {
+                display: inline-block;
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: 0.8rem;
+                letter-spacing: 0.25em;
+                background: #000;
+                color: var(--sign);
+                padding: 0.35rem 0.8rem;
+                border-radius: 4px;
+                margin-bottom: 1rem;
+            }
+            #landing h1 {
+                font-size: clamp(2rem, 6vw, 3.6rem);
+                font-weight: 800;
+                letter-spacing: -0.01em;
+                text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+            }
+            #landing p {
+                margin: 0.6rem auto 1.6rem;
+                max-width: 32rem;
+                color: #e5ecf5;
+                font-size: 1.05rem;
+            }
+            #enter {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.6rem;
+                background: var(--sign);
+                color: var(--navy);
+                font-size: 0.9rem;
+                font-weight: 800;
+                letter-spacing: 0.16em;
+                padding: 1rem 1.8rem;
+                border-radius: 8px;
+                box-shadow: 0 4px 0 #d9a400, 0 12px 30px rgba(0, 0, 0, 0.3);
+            }
+            #enter:hover {
+                background: #ffd45c;
+            }
+            #landing .skip {
+                display: block;
+                margin: 0.9rem auto 0;
+                color: #cfd9e6;
+                font-size: 0.8rem;
+            }
+            /* sliding terminal doors that open onto the agent page */
+            .door {
+                position: fixed;
+                top: 0;
+                bottom: 0;
+                width: 50%;
+                z-index: 101;
+                background: linear-gradient(90deg, rgba(190, 215, 235, 0.92), rgba(230, 242, 250, 0.96));
+                box-shadow: inset 0 0 0 6px #8a9bb0;
+                transition: transform 0.9s cubic-bezier(0.6, 0, 0.3, 1);
+                pointer-events: none;
+            }
+            .door.left {
+                left: 0;
+                transform: translateX(-100%);
+            }
+            .door.right {
+                right: 0;
+                transform: translateX(100%);
+            }
+            .door::after {
+                content: "";
+                position: absolute;
+                top: 50%;
+                width: 0.4rem;
+                height: 5rem;
+                margin-top: -2.5rem;
+                background: #5b6b80;
+                border-radius: 4px;
+            }
+            .door.left::after {
+                right: 1.2rem;
+            }
+            .door.right::after {
+                left: 1.2rem;
+            }
+            body.doors-closed .door {
+                transform: translateX(0);
+            }
+            @media (prefers-reduced-motion: reduce) {
+                #landing .jet,
+                #landing .copy,
+                #landing .cloud,
+                #landing .lights,
+                #landing .runway::before {
+                    animation: none;
+                }
+                .door {
+                    transition: none;
+                }
+            }
+            @media (max-width: 640px) {
+                #trip-card {
+                    grid-template-columns: 1fr;
+                }
+                #trip-card .bp-stub {
+                    border-left: none;
+                    border-top: 2px dashed #c3cfdc;
+                    flex-direction: row;
+                    flex-wrap: wrap;
+                    gap: 0.8rem;
+                }
+                #trip-card .bp-stub::before,
+                #trip-card .bp-stub::after {
+                    display: none;
+                }
+                #trip-card .barcode {
+                    width: 100%;
+                }
+                #trip-card .bp-route {
+                    font-size: 1.4rem;
+                }
             }
 
             /* Phones: one column, stacked fields, tap targets of at least 44px */
@@ -1332,11 +1650,55 @@
             }
         </style>
     </head>
-    <body class="ctx-hidden">
+    <body class="ctx-hidden landing-open">
+        <div id="landing" role="dialog" aria-modal="true" aria-labelledby="landing-title">
+            <div class="cloud" style="top: 9%; width: 9rem; animation-duration: 38s; animation-delay: -6s"></div>
+            <div class="cloud" style="top: 21%; width: 14rem; animation-duration: 52s; animation-delay: -30s"></div>
+            <div class="cloud" style="top: 34%; width: 7rem; animation-duration: 30s; animation-delay: -18s"></div>
+            <div class="cloud" style="top: 47%; width: 11rem; animation-duration: 45s; animation-delay: -40s"></div>
+            <div class="skyline" aria-hidden="true">
+                <svg viewBox="0 0 1200 140" preserveAspectRatio="xMidYMax slice" fill="currentColor">
+                    <path d="M0 140V112h140v-8h220v8h60V96l150-18 150 18v16h70v-6h140v6h270v28z" />
+                    <rect x="880" y="40" width="14" height="72" />
+                    <path d="M862 40h50l-6-20h-38z" />
+                    <rect x="876" y="10" width="22" height="10" />
+                    <path d="M430 96h300" stroke="#ffd9a8" stroke-opacity="0.35" stroke-width="3" stroke-dasharray="10 8" />
+                </svg>
+            </div>
+            <div class="lights" aria-hidden="true"></div>
+            <div class="runway" aria-hidden="true"></div>
+            <svg class="jet" viewBox="0 0 420 150" aria-hidden="true">
+                <path d="M330 52 372 8h24l-20 50z" fill="#0a4d8c" />
+                <path d="M340 60h46l10 8-56 4z" fill="#0a4d8c" />
+                <path d="M30 76c0-14 16-24 40-24h290c22 0 40 10 40 22s-18 22-40 22H70c-24 0-40-8-40-20z" fill="#f4f7fb" />
+                <path d="M30 80c4 10 18 16 40 16h290c18 0 32-6 38-14z" fill="#d5dee9" />
+                <path d="M34 70c4-9 14-14 26-14l-10 14z" fill="#0b1f3a" />
+                <g fill="#0b1f3a">
+                    <rect x="78" y="64" width="8" height="8" rx="3" /><rect x="96" y="64" width="8" height="8" rx="3" /><rect x="114" y="64" width="8" height="8" rx="3" />
+                    <rect x="132" y="64" width="8" height="8" rx="3" /><rect x="150" y="64" width="8" height="8" rx="3" /><rect x="168" y="64" width="8" height="8" rx="3" />
+                    <rect x="186" y="64" width="8" height="8" rx="3" /><rect x="204" y="64" width="8" height="8" rx="3" /><rect x="222" y="64" width="8" height="8" rx="3" />
+                    <rect x="240" y="64" width="8" height="8" rx="3" /><rect x="258" y="64" width="8" height="8" rx="3" /><rect x="276" y="64" width="8" height="8" rx="3" />
+                    <rect x="294" y="64" width="8" height="8" rx="3" />
+                </g>
+                <path d="M60 80h330" stroke="#ffc629" stroke-width="3" />
+                <path d="M170 86h80l40 34h-30z" fill="#b9c7d8" />
+                <rect x="196" y="96" width="54" height="18" rx="9" fill="#5b6b80" />
+                <g stroke="#3a4656" stroke-width="4"><path d="M90 96v26M230 114v14M250 114v14" /></g>
+                <g fill="#1a2431"><circle cx="90" cy="128" r="7" /><circle cx="230" cy="132" r="7" /><circle cx="252" cy="132" r="7" /></g>
+            </svg>
+            <div class="copy">
+                <span class="kicker">NOW ARRIVING · TERMINAL T</span>
+                <h1 id="landing-title">Trinity the Trip Planner</h1>
+                <p>Your agents are waiting at the gates for weather, holidays, money tips, and places from your saved posts.</p>
+                <button id="enter" type="button"><span data-icon="plane"></span> Enter the terminal</button>
+            </div>
+        </div>
+        <div class="door left" aria-hidden="true"></div>
+        <div class="door right" aria-hidden="true"></div>
         <main>
             <header>
                 <div class="brand">
-                    <span class="logo stamp-edge" aria-hidden="true">
+                    <span class="logo" aria-hidden="true">
                         <svg class="globe" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="44" cy="44" r="22" />
                             <ellipse cx="44" cy="44" rx="10" ry="22" />
@@ -1349,13 +1711,13 @@
                             </g>
                         </svg>
                     </span>
-                    <h1>Trinity the Trip Planner<span class="sub">Weather, holidays, money, and local tips for your trip.</span></h1>
+                    <h1>Trinity the Trip Planner<span class="sub">Terminal T · Weather, holidays, money, and things to do for your trip</span></h1>
                 </div>
                 <button id="toggle-ctx" class="link" type="button" aria-pressed="false" aria-controls="context-panel" title="Every message each agent saw">Control tower</button>
             </header>
 
             <section class="box" id="trip-box">
-                <h2>Your trip</h2>
+                <h2><span data-icon="plane"></span> Check-in</h2>
                 <div id="trip-line" hidden>
                     <div id="trip-card"></div>
                     <div class="prompt-row">
@@ -1367,9 +1729,9 @@
                     <div class="examples" aria-label="Example trips">
                         <span>Try an example:</span>
                         <button class="chip" type="button" data-example="newyork">New York, bakeries and coffee shops</button>
-                        <button class="chip" type="button" data-example="chicago">Chicago, food and architecture</button>
-                        <button class="chip" type="button" data-example="mexico">Mexico City, tacos and museums</button>
-                        <button class="chip" type="button" data-example="rome">Rome, history and gelato</button>
+                        <button class="chip" type="button" data-example="sanfrancisco">San Francisco, food, bakeries and views</button>
+                        <button class="chip" type="button" data-example="chicago">Chicago, food and parks</button>
+                        <button class="chip" type="button" data-example="chennai">Chennai, food and art</button>
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
@@ -1378,7 +1740,6 @@
                             </label>
                         </div>
                         <div class="pc-addr">
-                            <div class="stamp-slot" data-icon="plane" aria-hidden="true"></div>
                             <label>Destination
                                 <input id="destination" value="New York, USA" placeholder="City or region" autocomplete="off" />
                             </label>
@@ -1393,7 +1754,7 @@
                             <label>Home currency
                                 <input id="home_currency" value="USD" placeholder="e.g. USD" maxlength="3" autocomplete="off" />
                             </label>
-                            <button id="run" type="submit">Plan my trip</button>
+                            <button id="run" type="submit"><span data-icon="plane"></span> Check in and plan</button>
                         </div>
                     </form>
                 </div>
@@ -1418,8 +1779,8 @@
             </section>
 
             <section class="box" aria-live="polite">
-                <h2>Briefing</h2>
-                <p id="placeholder" class="empty">Pick an example or fill in your trip, then press Plan my trip.</p>
+                <h2>In-flight briefing</h2>
+                <p id="placeholder" class="empty">Pick an example or fill in your trip, then press Check in and plan.</p>
                 <p id="loading" class="loading" hidden>Planning your trip...</p>
                 <div id="strip" hidden></div>
                 <div id="notes" class="notes" hidden></div>
@@ -1495,6 +1856,25 @@
                 }>${ICONS[name] || ""}</svg>`;
             document.querySelectorAll("[data-icon]").forEach((e) => (e.innerHTML = icon(e.dataset.icon)));
 
+            // Landing: the plane touches down, then "Enter the terminal" closes the sliding doors,
+            // removes the landing, and opens the doors onto the agent page
+            (function landing() {
+                const land = $("landing");
+                const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+                setTimeout(() => land.classList.add("touched"), still ? 0 : 3000);
+                setTimeout(() => $("enter").focus({ preventScroll: true }), still ? 0 : 2800);
+                $("enter").addEventListener("click", () => {
+                    document.body.classList.add("doors-closed");
+                    setTimeout(() => {
+                        land.remove();
+                        document.body.classList.remove("landing-open");
+                        window.scrollTo(0, 0);
+                        requestAnimationFrame(() => document.body.classList.remove("doors-closed"));
+                        $("request").focus({ preventScroll: true });
+                    }, still ? 0 : 950);
+                });
+            })();
+
             // Default dates: a 4-day trip starting a week from today
             const day = (offset) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
             $("start_date").value = day(7);
@@ -1504,9 +1884,9 @@
             function examples() {
                 return {
                     newyork: ["New York, USA", day(7), day(10), "First time in New York. I want to go to bakeries and other coffee shops."],
-                    chicago: ["Chicago, USA", day(10), day(13), "First time in Chicago. I love food, deep-dish pizza, and architecture."],
-                    mexico: ["Mexico City, Mexico", day(14), day(18), "First time in Mexico City. I want to eat tacos and see museums."],
-                    rome: ["Rome, Italy", day(21), day(25), "First time in Rome. I love history, ancient ruins, and gelato."],
+                    sanfrancisco: ["San Francisco, USA", day(10), day(13), "First time in San Francisco. I want good food, bakeries, parks with views, and some shopping."],
+                    chicago: ["Chicago, USA", day(14), day(17), "First time in Chicago. I want good food and time in the parks."],
+                    chennai: ["Chennai, India", day(21), day(25), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
                 };
             }
             document.querySelectorAll("[data-example]").forEach((b) =>
@@ -1839,21 +2219,50 @@
             function stat(value, label) {
                 return el("div", "stat", `<b>${value}</b><span>${esc(label)}</span>`);
             }
-            // The postcard front in the Your trip box: destination, dates, and postmark
+            // The boarding pass in the Check-in box: route, destination, dates, and a tear-off stub
+            function airportCode(dest) {
+                const words = (dest || "").toUpperCase().replace(/[^A-Z ]/g, "").split(/\s+/).filter(Boolean);
+                if (words.length > 1) return (words[0][0] + words[words.length - 1].slice(0, 2)).padEnd(3, "X");
+                return (words[0] || "TRP").slice(0, 3).padEnd(3, "X");
+            }
             function tripCard(r) {
                 const card = $("trip-card");
                 card.replaceChildren();
                 const place = r.country && r.country !== r.destination ? `${r.destination}, ${r.country}` : r.destination;
                 let when = "Dates to be found";
+                let days = null;
                 if (r.start_date && r.end_date) {
-                    const days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
+                    days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
                     when = `${longDay(r.start_date)} to ${longDay(r.end_date)} · ${days} day${days === 1 ? "" : "s"}`;
                 }
                 if (r.home_currency) when += ` · ${r.home_currency}`;
+                card.appendChild(el("div", "bp-band", `<span>Boarding pass</span><b>Trinity Air</b>`));
                 card.appendChild(
-                    el("div", "trip-top", `<div class="dest">${esc(place)}</div><div class="when">${esc(when)}</div>`),
+                    el(
+                        "div",
+                        "trip-top",
+                        `<div class="bp-route" aria-hidden="true">YOU ${icon("plane")} ${esc(airportCode(r.destination))}</div>` +
+                            `<div class="dest">${esc(place)}</div><div class="when">${esc(when)}</div>`,
+                    ),
                 );
-                if (r.start_date && r.end_date) card.appendChild(postmark(r));
+                card.appendChild(boardingStub(r, days));
+            }
+
+            // The stub: gate, boarding date, and trip length, with a barcode (decoration only)
+            function boardingStub(r, days) {
+                const short = { month: "short", day: "numeric" };
+                let h = 0;
+                for (const c of r.destination || "") h = (h * 31 + c.charCodeAt(0)) % 997;
+                const gate = "ABC"[h % 3] + ((h % 9) + 1);
+                const stub = el(
+                    "div",
+                    "bp-stub",
+                    `<span>Gate<b>${gate}</b></span>` +
+                        `<span>Boarding<b>${r.start_date ? esc(fmtDay(r.start_date, short)) : "TBD"}</b></span>` +
+                        `<span>Stay<b>${days ? `${days} day${days === 1 ? "" : "s"}` : "TBD"}</b></span>` +
+                        `<div class="barcode" aria-hidden="true"></div>`,
+                );
+                return stub;
             }
 
             function renderStrip(f) {
@@ -1875,23 +2284,6 @@
                 if (f.weather && f.weather.days.length) stats.appendChild(unitToggle());
                 if (stats.children.length) strip.appendChild(stats);
                 strip.hidden = false;
-            }
-
-            // A postmark: the dates and "Trinity" round a ring, wavy cancel lines beside it (decoration only)
-            function postmark(r) {
-                const short = { month: "short", day: "numeric" };
-                const ring = `TRINITY · ${fmtDay(r.start_date, short)} TO ${fmtDay(r.end_date, short)} · ${parseDate(r.end_date).getFullYear()} ·`;
-                const wrap = el("div", "postmark");
-                wrap.setAttribute("aria-hidden", "true");
-                wrap.innerHTML = `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="1.5">
-                    <defs><path id="pm-ring" d="M50 50 m-35 0 a35 35 0 1 1 70 0 a35 35 0 1 1 -70 0" /></defs>
-                    <circle cx="50" cy="50" r="46" /><circle cx="50" cy="50" r="27" />
-                    <text font-size="8.5" letter-spacing="1" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">
-                        <textPath href="#pm-ring">${esc(ring.toUpperCase())}</textPath></text>
-                    <text x="50" y="54" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none"
-                        font-family="system-ui, sans-serif">${esc(r.destination.toUpperCase().slice(0, 10))}</text>
-                </svg>`;
-                return wrap;
             }
 
             const fmtNum = (n, max = 4) => Number(n).toLocaleString(undefined, { maximumSignificantDigits: max });
