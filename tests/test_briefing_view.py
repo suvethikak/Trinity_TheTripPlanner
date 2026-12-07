@@ -143,3 +143,27 @@ def test_payload_facts_cover_only_the_asked_topics():
     run, _ = trip(weather=WeatherFindings(days=[], facts=[Fact(id="W1", text="Cold", source="Open-Meteo")]))
     run.request = run.request.model_copy(update={"scope": "focused", "topics": ["weather"]})
     assert list(app.findings_payload(run)["facts"]) == ["W1"]
+
+
+# --- Follow-up question card (index.html's asQuestion, run in Node) ---
+
+def test_follow_up_question_is_shown_capitalized_with_a_question_mark():
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is not installed")
+    page = (Path(__file__).parent.parent / "index.html").read_text()
+    fn = re.search(r"function asQuestion\(text\) \{.*?\n            \}", page, re.S)[0]
+    cases = {"do i need cash": "Do I need cash?", "can i'm tipping": "Can I'm tipping?",
+             "what about the 20th?": "What about the 20th?", "tell me about tipping": "Tell me about tipping",
+             "is it cold.": "Is it cold.", "how is ikea": "How is ikea?", "do i, or don't i": "Do I, or don't I?"}
+    script = fn + f"\nconst c = {json.dumps(cases)};\nfor (const [q, want] of Object.entries(c)) " \
+                  "if (asQuestion(q) !== want) { console.log(q, '->', asQuestion(q)); process.exitCode = 1; }"
+    run = subprocess.run([node, "-e", script], capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr

@@ -50,7 +50,10 @@ RULES = """\
   "Highs of 4 to 7°C with light rain {W1}." Cite several facts as {W1, W2}. Cite each ID only once.
 - Copy numbers and dates from the facts exactly, with their units (write temperatures as the
   facts do, e.g. "17.3°C (63°F)"). Do no arithmetic and no unit conversions, and add nothing
-  from general knowledge. Weather from past years' averages is not a forecast: never call it one."""
+  from general knowledge. Weather from past years' averages is not a forecast: never call it one.
+- A custom or practice from a fact is local: say where it applies, without adding to the fact.
+  "In Italy, you usually can't add a tip to a card payment, so tips are left in cash," not
+  "You can't add a tip to a card payment" alone."""
 
 # What the planner can do, for a question it can't answer (booking a hotel, say)
 CAN_DO = ("I can't help with that here. I can answer questions about this trip's weather, public "
