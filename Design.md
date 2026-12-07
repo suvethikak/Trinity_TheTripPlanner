@@ -18,7 +18,7 @@ Data shapes are stored in schemas.py. Each run's state (the request, which sub-a
 ## Request Flow
 
 - Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing. 
-- Holidays: holidays.py uses Nager.Date to get any of the country's holidays occuring during the trip and Nominatim (from OSM) to narrow those down to ones affecting the the user's destination. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
+- Holidays: public_holidays.py uses Nager.Date to get any of the country's holidays occuring during the trip and Nominatim (from OSM) to narrow those down to ones affecting the the user's destination. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
 - Lead: creates the instructions from the scope, trip dates, and holidays. It calls the relevant sub-agents as tools. The tool runs the sub-agent by calling send() and saves its findings in TripRun. Additionally, Lead blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE". 
 - Sub-agents: each one runs in parallel, makes one call to its tool, and returns its findings as ID'd facts.
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
