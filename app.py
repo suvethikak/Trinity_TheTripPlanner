@@ -532,8 +532,18 @@ async def ask(run_id: str, question: str = ""):
                 raise ValueError("Type a question first.")
             hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
             answer, kept = await follow_up(trip, question.strip(), hooks)
-            trips[run_id] = kept  # a changed trip replaces the old one: later questions are about it
-            queue.put_nowait({"type": "done", **answer, "scope": kept.request.scope if answer.get("retrip") else "focused"})
+            if answer.get("retrip"):
+                # A changed trip is a new run with its own id, so the page can keep the old one as an
+                # earlier trip and still ask about it; the context panel carries over
+                new_id = str(uuid.uuid4())
+                trips[new_id] = kept
+                sessions[new_id] = sessions[run_id]
+                while len(trips) > MAX_TRIPS:
+                    trips.pop(next(iter(trips)))
+                queue.put_nowait({"type": "done", **answer, "run_id": new_id, "scope": kept.request.scope})
+            else:
+                trips[run_id] = kept
+                queue.put_nowait({"type": "done", **answer, "scope": "focused"})
         except Exception as e:
             queue.put_nowait({"type": "error", "message": f"{type(e).__name__}: {str(e)[:500]}"})
 

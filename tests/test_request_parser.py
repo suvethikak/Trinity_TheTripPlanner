@@ -360,6 +360,23 @@ def test_ask_about_an_unknown_run_is_an_error_event():
     assert '"type": "error"' in body and "no longer in memory" in body
 
 
+def test_changed_trip_gets_a_new_run_id_and_the_old_one_stays(monkeypatch):
+    # The page keeps the trip before a follow-up changed it, and may still ask about it
+    import json
+    from fastapi.testclient import TestClient
+    old, new = SimpleNamespace(name="old"), SimpleNamespace(name="new", request=SimpleNamespace(scope="full"))
+
+    async def follow_up(trip, question, hooks):
+        return {"question": question, "retrip": True}, new
+    monkeypatch.setattr(app, "follow_up", follow_up)
+    monkeypatch.setitem(app.trips, "r1", old)
+    body = TestClient(app.app).get("/ask", params={"run_id": "r1", "question": "What about Osaka?"}).text
+    done = [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")][-1]
+    assert done["type"] == "done" and done["scope"] == "full" and done["run_id"] != "r1"
+    assert app.trips["r1"] is old and app.trips[done["run_id"]] is new
+    app.trips.pop(done["run_id"])
+
+
 def test_lowercase_destination_is_capitalized():
     from request_parser import capitalized
     assert capitalized("madrid") == "Madrid" and capitalized("new york") == "New York"

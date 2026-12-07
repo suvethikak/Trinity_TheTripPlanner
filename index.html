@@ -1740,6 +1740,49 @@
                 margin: 0.8rem 0 0.3rem;
                 font-size: 0.95rem;
             }
+            /* Your trips: every briefing this page has drawn, as luggage tags; lost on reload */
+            #trips {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0.5rem;
+                margin: 0 0 1rem;
+            }
+            #trips > span {
+                font-size: 0.7rem;
+                font-weight: 700;
+                letter-spacing: 0.14em;
+                text-transform: uppercase;
+                color: var(--muted);
+                margin-right: 0.25rem;
+            }
+            #trips button {
+                display: inline-flex;
+                align-items: center;
+                gap: 0.45rem;
+                background: #fff;
+                color: var(--navy);
+                border: 1px solid #c3cfdc;
+                border-radius: 999px;
+                padding: 0.35rem 0.85rem;
+                font-size: 0.85rem;
+                font-weight: 600;
+            }
+            #trips button small {
+                font-weight: 400;
+                color: var(--muted);
+            }
+            #trips button:hover:not(:disabled) {
+                border-color: var(--accent);
+            }
+            #trips button[aria-current="true"] {
+                background: var(--navy);
+                border-color: var(--navy);
+                color: #fff;
+            }
+            #trips button[aria-current="true"] small {
+                color: var(--sign);
+            }
         </style>
     </head>
     <body class="ctx-hidden landing-open">
@@ -1810,6 +1853,7 @@
 
             <section class="box" id="trip-box">
                 <h2><span data-icon="plane"></span> Check-in</h2>
+                <nav id="trips" aria-label="Your trips" hidden></nav>
                 <div id="trip-line" hidden>
                     <div id="trip-card"></div>
                     <div class="prompt-row">
@@ -1916,6 +1960,10 @@
             const $ = (id) => document.getElementById(id);
             let source = null;
             let runId = null;
+            // Every briefing drawn since the page loaded, by trip key, so the traveler can switch back to
+            // one with no model calls. Page memory only: a reload forgets them.
+            const savedTrips = new Map();
+            let tripKey = 0;
 
             // --- Line icons: paths from Lucide (https://lucide.dev, ISC license) ---
             const ICONS = {
@@ -2054,7 +2102,9 @@
             // Plan another trip: clear the briefing and the form
             $("new-trip").addEventListener("click", () => {
                 if (source) source.close();
+                state.key = ++tripKey; // the trip on screen stays under "Your trips"
                 reset();
+                drawTrips();
                 $("activity").replaceChildren();
                 resetBoard();
                 $("progress-box").hidden = true;
@@ -2170,7 +2220,7 @@
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null, key: 0 };
 
             // "todo" (Things to do) is not a request topic: Places runs with the guide topic
             const TOPIC_ORDER = ["weather", "holidays", "todo", "money", "guide"];
@@ -2917,6 +2967,67 @@
                 $("question").disabled = $("ask").disabled = false;
                 state.asking = null;
                 source.close();
+                // A failed first run is not kept (the server has nothing to ask about); a failed follow-up is
+                if (message === "done" || savedTrips.has(state.key)) saveTrip();
+                drawTrips();
+            }
+
+            // --- Your trips: keep each finished briefing, and switch back to one ---
+            function saveTrip() {
+                if (!state.findings || !state.done || !runId) return;
+                savedTrips.set(state.key, {
+                    runId,
+                    findings: state.findings,
+                    sections: state.sections,
+                    notes: state.notes,
+                    qa: [...state.qa],
+                    more: !$("more").hidden,
+                    form: ["destination", "start_date", "end_date", "home_currency", "request"].map((id) => [id, $(id).value]),
+                });
+                drawTrips();
+            }
+            function drawTrips() {
+                const nav = $("trips");
+                // Shown once there is a trip to go back to: two or more, or one while another is being planned
+                const others = [...savedTrips.keys()].filter((k) => k !== state.key).length;
+                nav.hidden = !others;
+                if (!others) return;
+                nav.replaceChildren(el("span", "", "Your trips"));
+                for (const [key, t] of savedTrips) {
+                    const r = t.findings.request;
+                    const short = { month: "short", day: "numeric" };
+                    const when = r.start_date ? `${fmtDay(r.start_date, short)} to ${fmtDay(r.end_date, short)}` : "";
+                    const b = el("button", "", `${icon("pin")}${esc(r.destination)}${when ? ` <small>${esc(when)}</small>` : ""}`);
+                    b.type = "button";
+                    b.setAttribute("aria-current", String(key === state.key));
+                    b.disabled = state.running;
+                    b.addEventListener("click", () => openTrip(key));
+                    nav.appendChild(b);
+                }
+            }
+            function openTrip(key) {
+                const t = savedTrips.get(key);
+                if (!t || state.running || key === state.key) return;
+                if (source) source.close();
+                Object.assign(state, { key, findings: t.findings, sections: t.sections, notes: t.notes, qa: [...t.qa],
+                                       done: true, asking: null, unit: null });
+                runId = t.runId;
+                for (const [id, value] of t.form) $(id).value = value;
+                foldForm();
+                tripCard(t.findings.request);
+                $("fallback").hidden = true;
+                // The terminal and flight log were for the last run, not this trip
+                $("activity").replaceChildren();
+                resetBoard();
+                $("progress-box").hidden = true;
+                resetContext();
+                showContext(runId);
+                render();
+                $("more").hidden = !t.more;
+                $("next").hidden = false;
+                $("question").disabled = $("ask").disabled = false;
+                drawTrips();
+                $("trip-box").scrollIntoView({ behavior: "smooth", block: "start" });
             }
 
             // Stream one run's events. Cards fill in as each sub-agent finishes; the prose when the Writer is
@@ -2930,6 +3041,7 @@
                 $("run").disabled = true;
                 $("progress-box").hidden = false;
                 state.running = true;
+                drawTrips(); // no switching trips mid-run
                 render();
                 source = new EventSource(url);
                 source.onmessage = (msg) => {
@@ -2941,6 +3053,9 @@
                         state.findings = event.findings;
                         render();
                     } else if (event.type === "done" && event.retrip) {
+                        // The trip before the change stays under its own key (saved when its last run finished)
+                        state.key = ++tripKey;
+                        if (event.run_id) runId = event.run_id;
                         // A follow-up changed the dates or the place: the briefing and its cards are redrawn
                         // for the changed trip, and earlier follow-ups (about the old trip) go
                         Object.assign(state, { findings: event.findings, sections: event.sections || {},
@@ -3037,6 +3152,7 @@
                 foldForm();
                 reset();
                 resetContext();
+                state.key = ++tripKey;
                 listen("/run?" + params);
             });
         </script>
