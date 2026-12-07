@@ -45,8 +45,8 @@ def _cache_path(url: str, params: dict) -> Path:
 
 
 async def get_json(url: str, params: dict | None = None) -> dict:
-    """GET url and return its JSON. Raises NotFound on a 4xx answer, and Unavailable when a 429 or
-    5xx answer persists after RETRIES retries. Neither is cached."""
+    """GET url and return its JSON. Raises NotFound on a 4xx or empty answer, and Unavailable when a
+    429 or 5xx answer persists after RETRIES retries or the answer is not JSON. Neither is cached."""
     params = params or {}
     caching = bool(os.environ.get("DEV_MODE"))
     path = _cache_path(url, params)
@@ -67,7 +67,14 @@ async def get_json(url: str, params: dict | None = None) -> dict:
     if 400 <= response.status_code < 500:
         raise NotFound(f"{response.status_code} from {url}")
     response.raise_for_status()
-    data = response.json()
+    # An empty answer means no data: Nager.Date answers 204 with no body for a country it doesn't cover
+    # (India, for one)
+    if response.status_code == 204 or not response.content.strip():
+        raise NotFound(f"{response.status_code} with no data from {url}")
+    try:
+        data = response.json()
+    except ValueError as e:
+        raise Unavailable(f"{response.status_code} with something other than JSON from {url}") from e
 
     if caching:
         CACHE_DIR.mkdir(exist_ok=True)
