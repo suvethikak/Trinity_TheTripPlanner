@@ -1366,20 +1366,21 @@
                 <div id="form-wrap">
                     <div class="examples" aria-label="Example trips">
                         <span>Try an example:</span>
-                        <button class="chip" type="button" data-example="kyoto">Kyoto, food and temples</button>
-                        <button class="chip" type="button" data-example="tokyo">Tokyo over New Year</button>
-                        <button class="chip" type="button" data-example="fushimi">Will Fushimi Inari be open on New Year's Day?</button>
+                        <button class="chip" type="button" data-example="newyork">New York, bakeries and coffee shops</button>
+                        <button class="chip" type="button" data-example="chicago">Chicago, food and architecture</button>
+                        <button class="chip" type="button" data-example="mexico">Mexico City, tacos and museums</button>
+                        <button class="chip" type="button" data-example="rome">Rome, history and gelato</button>
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
                             <label>Your message: what you want to do, or what you want to know
-                                <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples.</textarea>
+                                <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">First time in New York. I want to go to bakeries and other coffee shops.</textarea>
                             </label>
                         </div>
                         <div class="pc-addr">
                             <div class="stamp-slot" data-icon="plane" aria-hidden="true"></div>
                             <label>Destination
-                                <input id="destination" value="Kyoto, Japan" placeholder="City or region" autocomplete="off" />
+                                <input id="destination" value="New York, USA" placeholder="City or region" autocomplete="off" />
                             </label>
                             <div class="row">
                                 <label>Start date
@@ -1501,12 +1502,11 @@
 
             // --- Example trips: fill the form (dates relative to today) ---
             function examples() {
-                const t = new Date();
-                const y = t.getMonth() === 11 && t.getDate() > 28 ? t.getFullYear() + 1 : t.getFullYear();
                 return {
-                    kyoto: ["Kyoto, Japan", day(12), day(19), "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food and temples."],
-                    tokyo: ["Tokyo, Japan", `${y}-12-28`, `${y + 1}-01-03`, "First time in Tokyo over New Year. I love food and want to see temples."],
-                    fushimi: ["Kyoto, Japan", `${y}-12-29`, `${y + 1}-01-02`, "Will Fushimi Inari be open on New Year's Day?"],
+                    newyork: ["New York, USA", day(7), day(10), "First time in New York. I want to go to bakeries and other coffee shops."],
+                    chicago: ["Chicago, USA", day(10), day(13), "First time in Chicago. I love food, deep-dish pizza, and architecture."],
+                    mexico: ["Mexico City, Mexico", day(14), day(18), "First time in Mexico City. I want to eat tacos and see museums."],
+                    rome: ["Rome, Italy", day(21), day(25), "First time in Rome. I love history, ancient ruins, and gelato."],
                 };
             }
             document.querySelectorAll("[data-example]").forEach((b) =>
