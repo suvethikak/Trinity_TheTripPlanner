@@ -2816,7 +2816,7 @@
                 // Follow-up answers, in order, with the same page-wide footnotes
                 $("qa").replaceChildren(
                     ...state.qa.map((x) =>
-                        el("div", "qa-card", `<p class="q">${esc(x.question)}</p>` +
+                        el("div", "qa-card", `<p class="q">${esc(x.question.charAt(0).toUpperCase() + x.question.slice(1))}</p>` +
                             (x.error ? `<p class="error">${esc(x.error)}</p>` : `<div class="prose">${prose(x.text)}</div>`)),
                     ),
                 );

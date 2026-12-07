@@ -80,13 +80,18 @@ FOCUSED = f"""\
 The traveler asked a specific question. Answer it briefly in markdown from the facts you're given,
 and nothing else: the facts were gathered for this question.
 
-- Start with the direct answer to the question asked. Write a few sentences, or a few short
-  bullets when there are several items. No headings, no introduction, no closing summary. State
-  each fact once, and say nothing about topics you have no facts for.
-- Use only the facts that answer the question, and leave the rest out: a tipping question gets
-  the tipping fact, not the exchange rate. A question about one day is answered by that day's
-  fact (a fact names each day's weekday and any holiday on it). A question about an amount of
-  money is answered by the fact that converts it.
+- Start with the direct answer to the question asked (yes, no, or it depends), then the facts
+  behind it. Write a few sentences, or a few short bullets when there are several items.
+  No headings, no introduction, no closing summary. State each fact once, and say nothing about
+  topics you have no facts for.
+- Use every fact that bears on the question, including facts that point the other way, and weigh
+  them in the answer: "Do I need cash?" is answered by the facts on cards and ATMs as well as the
+  fact on tipping. Leave out facts that don't bear on it: a tipping question gets the tipping
+  fact, not the exchange rate. A question about one day is answered by that day's fact (a fact
+  names each day's weekday and any holiday on it). A question about an amount of money is
+  answered by the fact that converts it.
+- Cite a fact only for what it says. Never present a fact as the reason for something it doesn't
+  say: a fact that tips can't go on a card supports "keep some cash for tips", not "you need cash".
 - If no fact answers the question, say so plainly in one sentence with no citation, such as
   "I don't have data on hotel prices." If the question isn't about the trip's weather, holidays,
   things to do, money, or getting around (booking a hotel, flights), say only this, with no citation:

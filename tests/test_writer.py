@@ -234,3 +234,34 @@ def test_the_historical_note_is_left_to_the_page():
                        {"days": [], "historical_note": note})
     assert [f.topic for f in w.facts] == [None, "note"]
     assert [f.id for f in writer.writer_facts({"weather": w.facts})["weather"]] == ["W1"]
+
+
+def test_short_answer_prompt_weighs_every_fact_that_bears_on_the_question():
+    # "Do I need cash?" in Italy once cited only "tips can't go on cards" and skipped "cards and ATMs
+    # are widely accepted": the prompt must ask for every bearing fact and for citations that match.
+    short = writer.writer_instructions(SimpleNamespace(context=SHORT), writer.writer)
+    assert "Use every fact that bears on the question" in short and "point the other way" in short
+    assert "Cite a fact only for what it says" in short
+    assert "cards and ATMs" in short  # the worked example
+    full = writer.writer_instructions(SimpleNamespace(context=REQ), writer.writer)
+    assert "Cite a fact only for what it says" not in full
+
+
+def test_writer_eval_flags_a_bearing_fact_left_out():
+    import json
+    from pathlib import Path
+
+    from evals.run_writer_evals import check
+
+    cases = json.loads((Path(__file__).parent.parent / "evals" / "writer_cases.json").read_text())
+    case = next(c for c in cases if c["name"].startswith("Short answer: cash in Italy"))
+    groups = {k: [Fact(**f) for f in v] for k, v in case["groups"].items()}
+    m = {f.id: f for f in groups["money"]}
+    only_tips = f"Yes, keep some cash for tips {{M3}}.\n\n## Sources\n\n{m['M3'].source}"
+    out = writer.Briefing(markdown=only_tips.replace("{M3}", "[1]"), cited=only_tips)
+    assert any("does not cite ['M2']" in f for f in check(case, out, groups))
+    both = ("It depends: cards are widely accepted and ATMs are easy to find {M2}, but keep some cash "
+            "for tips {M3}.")
+    out = writer.Briefing(markdown=both.replace("{M2}", "[1]").replace("{M3}", "[2]")
+                          + f"\n\n## Sources\n\n{m['M2'].source}", cited=both)
+    assert check(case, out, groups) == []
