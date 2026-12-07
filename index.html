@@ -2979,7 +2979,10 @@
                 $("run").disabled = false;
                 state.running = false;
                 $("loading").hidden = true;
-                $("next").hidden = !state.findings;
+                // after a failure too, so Edit this trip and Plan another trip stay one click away;
+                // the follow-up box only when there is a briefing to ask about
+                $("next").hidden = false;
+                $("ask-form").hidden = !state.findings;
                 $("question").disabled = $("ask").disabled = false;
                 state.asking = null;
                 source.close();
