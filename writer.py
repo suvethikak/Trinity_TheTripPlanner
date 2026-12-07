@@ -69,7 +69,9 @@ Write a short trip briefing in markdown from the facts you're given, and nothing
   is answered by the temperatures.
 - Under ## Things to do, give 3 to 5 highlights from the Places (P) facts, one bullet each, with
   what the place is. Put places from the traveler's saved posts and places they named first. The
-  page lists every place below the briefing.
+  page lists every place below the briefing. Places to stay (their fact says "A place to stay") are
+  not things to do: if the traveler asked where to stay, give one bullet naming one or two of them,
+  and say prices and amenities are checked on the booking sites the page links to.
 - Under ## Getting around and local tips, give only 2 or 3 key points: G1 and the one or two
   most useful other Guide facts. The page lists every guide tip in cards below the briefing.
 {RULES}"""

@@ -18,6 +18,10 @@ from schemas import TOPICS, ParsedRequest, TripRequest
 from subagents.weather import geocode
 
 MAX_TRIP_DAYS = 30
+MAX_GUESTS = 16
+MAX_STAY_NEEDS = 8
+# The lodging fields of a request: a follow-up that leaves them empty keeps the trip's
+STAY_FIELDS = ("guests", "stay_budget", "stay_needs", "stay_type")
 DEFAULT_HOME_CURRENCY = "USD"
 CURRENCY = re.compile(r"^[A-Z]{3}$")
 COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
@@ -47,18 +51,23 @@ Read a traveler's form and free-text request. Today is {today.isoformat()} ({tod
 - home_currency: the form's, else one the request states or clearly implies ("I live in London"
   -> GBP). Leave it empty otherwise. Write currency codes in ISO 4217 ("dollars" from the US -> USD).
 - Copy the request text word for word, and list any specific places and interests it names.
+- Where to stay, only what the traveler says: guests ("for 2 people" -> 2), stay_budget (the most
+  for lodging over the WHOLE stay in their home currency: "under $900" -> 900; "$150 a night" ->
+  150 times the nights), stay_needs ("with a washer and dryer" -> washer, dryer), and stay_type
+  (hotel, apartment, or hostel). Leave them empty otherwise.
 - scope and topics: how much the traveler wants to know.
   - "focused" when the request only asks one or two specific questions ("Any holidays?", "Will it
     rain and do I need cash?"). topics are the ones those questions need: weather (rain,
     temperature, clothes, packing), holidays (public holidays), money (exchange rate, cash, cards,
-    tipping), guide (things to do, places to visit, getting around, food, safety, local tips).
+    tipping), guide (things to do, places to visit, where to stay, getting around, food, safety,
+    local tips).
   - "full" for anything else: help planning, a general briefing, interests or places to visit,
     or no request text at all. A request that names interests is always full, even if it also asks a
     question ("I want to visit Nishiki Market and I love food. What will the weather be?"):
     statements can ask for information too. So is one that names places to visit. Leave topics
     empty for full.
-  - A request for something none of the four topics covers (booking a hotel or a flight) is
-    focused with no topics.
+  - A request for something none of the four topics covers (booking a flight) is focused with no
+    topics. Finding a place to stay is the guide topic.
 - current_trip, when given: the request is a follow-up question about that trip. Keep its
   destination, country, dates, and home currency unless the question changes them: "what if I go
   a week later?" moves both dates 7 days later; "what about Madrid instead?" changes the
@@ -108,6 +117,15 @@ def capitalized(name: str) -> str:
     return " ".join(word(w, i == 0) for i, w in enumerate(name.split(" ")))
 
 
+def stay_of(parsed: ParsedRequest) -> dict:
+    """The model's lodging reading, checked: a sensible guest count, a positive budget, short
+    lowercase needs (each once). Whatever doesn't fit is dropped, not guessed."""
+    guests = parsed.guests if parsed.guests and 1 <= parsed.guests <= MAX_GUESTS else None
+    budget = round(parsed.stay_budget, 2) if parsed.stay_budget and parsed.stay_budget > 0 else None
+    needs = [n for n in dict.fromkeys(" ".join(n.lower().split()) for n in parsed.stay_needs) if n and len(n) <= 30]
+    return {"guests": guests, "stay_budget": budget, "stay_needs": needs[:MAX_STAY_NEEDS], "stay_type": parsed.stay_type}
+
+
 def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
     """Merge the form over the model's reading, fill defaults, and check everything. No I/O."""
     out = Parsed()
@@ -152,6 +170,7 @@ def finalize(parsed: ParsedRequest, form: dict, today: date) -> Parsed:
             destination=destination, country=parsed.country, country_code=_code(parsed.country_code),
             start_date=start, end_date=end, home_currency=home, local_currency=local,
             places=parsed.places, request_text=text, interests=parsed.interests, scope=scope, topics=topics,
+            **stay_of(parsed),
         )
     return out
 
@@ -206,6 +225,7 @@ async def parse_follow_up(current: TripRequest, question: str, hooks=None,
         keep["end_date"] = raw.start_date + (current.end_date - current.start_date)
     elif not raw.start_date and not raw.end_date:
         keep |= {"start_date": current.start_date, "end_date": current.end_date}
+    keep |= {k: getattr(current, k) for k in STAY_FIELDS}  # "what about 3 people?" changes only guests
     filled = raw.model_copy(update={k: v for k, v in keep.items() if not getattr(raw, k)})
     out = finalize(filled, {"request": question}, today)
     if not same_place:

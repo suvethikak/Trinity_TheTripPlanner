@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from context_panel import AgentContexts, PanelHooks, add_context_panel
 from holidays import load_holidays
 from llm import MODEL, SETTINGS
-from request_parser import TRIP_FIELDS, needs_more, parse_follow_up, parse_trip
+from request_parser import STAY_FIELDS, TRIP_FIELDS, needs_more, parse_follow_up, parse_trip
 from saved_posts import SavedPost, load_folder
 from schemas import TOPICS, Fact, GuideFindings, Holiday, MoneyFindings, PlacesFindings, TripRequest, WeatherFindings
 from subagents.guide import finish_guide, guide_agent, guide_groups
@@ -328,7 +328,10 @@ async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> tuple[di
     off_topic = raw.scope == "focused" and not raw.topics
     topics = [] if off_topic else new.topics
     # The trip now covers these topics too, so send() lets their sub-agents go and the page shows their cards
-    trip.request = r.model_copy(update={"topics": [t for t in TOPICS if t in r.topics or t in topics]})
+    # A follow-up may change who is staying and the lodging budget or needs ("what about 3 people?"):
+    # the page's Where to stay links follow them.
+    trip.request = r.model_copy(update={"topics": [t for t in TOPICS if t in r.topics or t in topics],
+                                        **{k: getattr(new, k) for k in STAY_FIELDS}})
     asked = trip.request.model_copy(update={"scope": "focused", "topics": topics, "request_text": question})
     missing = [slot for slot in wanted(asked) if slot not in trip.called]
     print("follow-up:", json.dumps({"topics": topics, "reused": sorted(trip.called), "ran": missing}), flush=True)
@@ -348,7 +351,7 @@ async def retrip(old: TripRun, new: TripRequest, question: str, notes: list[str]
     Places always run again. Sub-agents go out from code, so this costs no Lead call."""
     r = old.request
     same_place = (new.destination, new.country_code) == (r.destination, r.country_code)
-    request = r.model_copy(update={k: getattr(new, k) for k in (*TRIP_FIELDS, "country_code", "local_currency")}
+    request = r.model_copy(update={k: getattr(new, k) for k in (*TRIP_FIELDS, *STAY_FIELDS, "country_code", "local_currency")}
                            | ({} if same_place else {"places": []}))
     trip = TripRun(hooks=hooks, request=request, today=old.today, saves=old.saves,
                    notes=[f'You asked "{question}", so this briefing is for the changed trip.', *notes])

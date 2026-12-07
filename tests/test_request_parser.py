@@ -368,3 +368,26 @@ def test_lowercase_destination_is_capitalized():
     assert capitalized("McAllen") == "McAllen" and capitalized("Kyoto") == "Kyoto"  # mixed case stays
     lower = ParsedRequest(**{**KYOTO, "destination": "kyoto"})
     assert finalize(lower, form(destination="kyoto"), TODAY).request.destination == "Kyoto"
+
+
+# --- Where to stay ---
+
+def test_stay_fields_are_checked_and_kept():
+    parsed = ParsedRequest(**KYOTO, guests=2, stay_budget=900, stay_needs=["Washer", "dryer", " washer "], stay_type="apartment")
+    r = finalize(parsed, form(), TODAY).request
+    assert (r.guests, r.stay_budget, r.stay_needs, r.stay_type) == (2, 900, ["washer", "dryer"], "apartment")
+    # nonsense is dropped, not guessed
+    odd = finalize(ParsedRequest(**KYOTO, guests=0, stay_budget=-5, stay_needs=["x" * 40]), form(), TODAY).request
+    assert (odd.guests, odd.stay_budget, odd.stay_needs) == (None, None, [])
+    assert finalize(ParsedRequest(**KYOTO), form(), TODAY).request.guests is None
+
+
+def test_follow_up_keeps_stay_fields_unless_the_question_changes_them(monkeypatch):
+    current = TripRequest(**KYOTO, start_date=date(2027, 3, 1), end_date=date(2027, 3, 5), home_currency="USD",
+                          request_text="hi", guests=2, stay_budget=900, stay_needs=["washer"])
+    follow_up_parser(monkeypatch, ParsedRequest(scope="focused", topics=["money"]))
+    out, _ = asyncio.run(request_parser.parse_follow_up(current, "Do I need cash?", today=TODAY))
+    assert (out.request.guests, out.request.stay_budget, out.request.stay_needs) == (2, 900, ["washer"])
+    follow_up_parser(monkeypatch, ParsedRequest(scope="focused", topics=["guide"], guests=3))
+    out, _ = asyncio.run(request_parser.parse_follow_up(current, "What about 3 people?", today=TODAY))
+    assert (out.request.guests, out.request.stay_budget) == (3, 900)

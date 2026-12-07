@@ -20,7 +20,7 @@ import place_extraction
 from http_cache import Unavailable
 from saved_posts import SavedPost
 from schemas import Holiday, PlacesFindings, TripRequest
-from subagents.places import Lookups, _pick_saved, places_agent
+from subagents.places import Lookups, _pick_saved, place_fact, places_agent, preferred_stays
 
 KYOTO = [{"lat": "35.01", "lon": "135.77", "address": {"state": "Kyoto Prefecture", "ISO3166-2-lvl4": "JP-26"}}]
 
@@ -37,6 +37,10 @@ RAMEN = node(30, "Menya Inoichi", 35.008, 135.768, amenity="restaurant", cuisine
 RAMEN_FAR = node(31, "Ramen Far", 35.05, 135.80, amenity="restaurant", cuisine="ramen;japanese")
 MUSEUM = node(20, "Kyoto National Museum", 34.99, 135.77, tourism="museum", wikidata="Q2")
 CASTLE = node(40, "Nijo Castle", 35.014, 135.748, historic="castle", tourism="attraction", wikidata="Q3")
+HOTEL_NEAR = node(50, "Hotel Near", 35.0101, 135.7701, tourism="hotel")
+HOTELS_FAR = [node(51 + i, f"Hotel {i}", 35.03 + i / 100, 135.78, tourism="hotel") for i in range(5)]
+FLAT = node(60, "Gion Apartments", 35.04, 135.79, tourism="apartment")
+HOSTEL = node(70, "Backpackers Kyoto", 35.02, 135.77, tourism="hostel")
 WIKIDATA = {"Q1": "Shinto shrine in Fushimi-ku, Kyoto, Japan", "Q2": "national museum in Kyoto, Japan"}
 
 
@@ -65,6 +69,8 @@ class MapCase(unittest.TestCase):
                 return [RAMEN_FAR, RAMEN]
             if "Fushimi" in query:
                 return [SHRINE_STOP, SHRINE]
+            if '"tourism"~"^(hotel' in query:
+                return [HOTEL_NEAR, *HOTELS_FAR, FLAT, HOSTEL]
             return []
 
         async def get_json(url, params=None):
@@ -325,3 +331,30 @@ class RetryTest(unittest.TestCase):
         with self.assertRaises(osm.OverpassError):
             self.run_with([httpx.Response(400)])
         self.assertEqual(self.hosts, [self.MAIN])
+
+
+class StaysTest(MapCase):
+    def test_stays_are_marked_and_mix_kinds(self):
+        out = run_places([[call("find_stays", {}, 1)], [call("finish", {}, 2)]], FakeRun(request=trip()))
+        names = [p.name for p in out.places]
+        self.assertTrue(all(p.stay and p.why == "A place to stay near the center" for p in out.places))
+        self.assertEqual(names[:2], ["Hotel Near", "Backpackers Kyoto"])  # nearest first
+        self.assertEqual(sum(p.type == "hotel" for p in out.places), 4)  # at most 4 of one kind
+        self.assertIn("Gion Apartments", names)
+        self.assertEqual(out.facts[0].text, "Hotel Near: Hotel in Kyoto. A place to stay near the center.")
+
+    def test_washer_and_dryer_put_apartments_first(self):
+        request = trip(stay_needs=["washer", "dryer"], guests=2, stay_budget=900)
+        self.assertEqual(preferred_stays(request), ("apartment", "guest_house"))
+        self.assertEqual(preferred_stays(trip(stay_type="hostel")), ("hostel",))
+        self.assertEqual(preferred_stays(trip()), ())
+        out = run_places([[call("find_stays", {}, 1)], [call("finish", {}, 2)]], FakeRun(request=request))
+        self.assertEqual(out.places[0].name, "Gion Apartments")
+
+    def test_a_saved_hotel_is_a_stay(self):
+        from schemas import Place
+        hotel = Place(name="Hotel Near", city="Kyoto", country="Japan", type="hotel", source="request",
+                      place_id="node/50", stay=True)
+        self.assertEqual(place_fact(hotel), "Hotel Near: hotel. A place to stay, not a thing to do.")
+        self.assertTrue(osm.is_stay(osm.props_of(HOTEL_NEAR)))
+        self.assertFalse(osm.is_stay(osm.props_of(MUSEUM)))

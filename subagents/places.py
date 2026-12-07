@@ -5,7 +5,10 @@ Where places come from (all looked up in OpenStreetMap, osm.py: Overpass, with N
   captions, one structured-output call names the places, OSM finds each by name),
 - places the traveler named in the request,
 - one search per interest ("ramen" -> restaurants with cuisine=ramen),
-- a few well-known sights near the center, when the trip names no places and no interests.
+- a few well-known sights near the center, when the trip names no places and no interests,
+- places to stay near the center (find_stays, every run): the page lists them under "Where to stay",
+  with booking-site searches for the traveler's dates, guests, budget, and needs. A hotel from a
+  saved post is a place to stay too (Place.stay, from its OSM tags).
 
 The model decides what to look up: it cleans up the place names the traveler wrote and maps each
 interest to one of osm.CATEGORIES. Code does everything else: the lookups, the descriptions,
@@ -110,7 +113,8 @@ def _add(run, props: dict, why: str | None = None, post: saved_posts.SavedPost |
                       source=post.platform if post else "request", address=props.get("formatted"),
                       lat=props.get("lat"), lon=props.get("lon"), place_id=place_id,
                       tiktok_url=post.link if post and post.platform == "tiktok" else None,
-                      instagram_url=post.link if post and post.platform == "instagram" else None)
+                      instagram_url=post.link if post and post.platform == "instagram" else None,
+                      stay=osm.is_stay(props))
         found.places.append(known)
         if place_id and (qid := osm.wikidata_id(props)):
             run.lookups.wikidata[place_id] = qid
@@ -206,6 +210,40 @@ async def find_top_sights(ctx: RunContextWrapper) -> str:
     return json.dumps({"found": added})
 
 
+# Needs only a whole apartment (or a guesthouse) is likely to have
+HOME_NEEDS = {"washer", "dryer", "washer and dryer", "laundry", "washing machine", "kitchen", "kitchenette"}
+
+
+def preferred_stays(request) -> tuple[str, ...]:
+    """The lodging kinds to list first for this traveler: their stay_type, else apartments when they
+    want a washer, dryer, or kitchen. Nothing preferred otherwise."""
+    if request.stay_type == "apartment" or (not request.stay_type and HOME_NEEDS & set(request.stay_needs)):
+        return ("apartment", "guest_house")
+    if request.stay_type == "hostel":
+        return ("hostel",)
+    if request.stay_type == "hotel":
+        return ("hotel", "motel")
+    return ()
+
+
+@function_tool
+async def find_stays(ctx: RunContextWrapper) -> str:
+    """Find places to stay near the destination's center (hotels, apartments, guesthouses, hostels). Call it once, every time."""
+    run = ctx.context
+    try:
+        lat, lon = await _center(run)
+        found = await _lookup(run, lambda: osm.stays(lat, lon, preferred_stays(run.request), run.lookups.overpass))
+    except osm.MapError as e:
+        run.lookups.missed = True
+        return f"{e}. Don't retry; call finish."
+    if not found:
+        _findings(run).facts.append(Fact(id="", text=f"No places to stay were found near the center of {run.request.destination}.",
+                                         source=osm.SOURCE))
+    added = [_add(run, p, why="A place to stay near the center") for p in found]
+    await _describe(run)
+    return json.dumps({"found": added})
+
+
 @function_tool
 async def find_saved_places(ctx: RunContextWrapper) -> str:
     """Find the places named in the traveler's saved TikTok and Instagram posts about the destination."""
@@ -260,15 +298,16 @@ def place_fact(place: Place) -> str:
     if place.place_id is None:
         return f"{place.name} ({place.type}) could not be looked up: OpenStreetMap could not be reached.{origin}"
     why = f" {place.why}." if place.why and not link and place.why != "You named it" else ""
-    return f"{place.name}: {(place.description or place.type).rstrip('.')}.{why}{origin}"
+    stay = " A place to stay, not a thing to do." if place.stay and not why else ""
+    return f"{place.name}: {(place.description or place.type).rstrip('.')}.{why}{stay}{origin}"
 
 
 def _rank(place: Place) -> int:
-    """Saved posts first, then places the traveler named, then interests, then well-known sights.
-    (The tools run in parallel, so the order they finish in means nothing.)"""
+    """Saved posts first, then places the traveler named, then interests, then well-known sights, then
+    places to stay. (The tools run in parallel, so the order they finish in means nothing.)"""
     if place.tiktok_url or place.instagram_url:
         return 0
-    return {"You named it": 1, "A well-known sight": 3}.get(place.why or "", 2)
+    return {"You named it": 1, "A well-known sight": 3, "A place to stay near the center": 4}.get(place.why or "", 2)
 
 
 def _number_facts(run) -> PlacesFindings:
@@ -307,8 +346,9 @@ choose what to look up.
    cuisine for food, e.g. "ramen"). "temples" -> temple, "food" -> restaurant, "nature" -> park.
    Skip interests no category fits, like "nightlife" or "history".
 4. If the trip names no places and no interests, call find_top_sights once.
+5. Always call find_stays once: it finds places to stay.
 Make all of these calls in the same turn.
-5. When every lookup has returned, call finish, alone.""",
+6. When every lookup has returned, call finish, alone.""",
     model=SUBAGENT_MODEL,
     # "required": the model can only end by calling finish, which hands in the code-built findings.
     model_settings=SETTINGS.resolve(ModelSettings(tool_choice="required")),
@@ -316,5 +356,5 @@ Make all of these calls in the same turn.
     tool_use_behavior=stop_at_finish,
     # No output_type: Gemini rejects forced tool calls (tool_choice="required") together with a JSON
     # response format. The findings come from code through finish, so the model never writes them.
-    tools=[find_saved_places, find_places, find_by_interest, find_top_sights, finish],
+    tools=[find_saved_places, find_places, find_by_interest, find_top_sights, find_stays, finish],
 )

@@ -692,6 +692,10 @@
                 --stripe: #6d28d9;
                 --tint: #f4f0fe;
             }
+            .block-stay {
+                --stripe: #0f766e;
+                --tint: #ecf8f6;
+            }
             .block[class*="block-"] {
                 border-left-color: var(--stripe);
             }
@@ -1648,6 +1652,57 @@
                     padding-left: 0.75rem;
                 }
             }
+            /* Where to stay: the traveler's filters, booking-site searches, and lodging from OpenStreetMap */
+            .stay-tags {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+                margin: 0.4rem 0 0.8rem;
+                padding: 0;
+                list-style: none;
+            }
+            .stay-tags li {
+                background: var(--tint, #ecf8f6);
+                border: 1px solid var(--stripe);
+                border-radius: 999px;
+                padding: 0.15rem 0.65rem;
+                font-size: 0.85rem;
+            }
+            .stay-links {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+                gap: 0.6rem;
+                margin: 0 0 1rem;
+            }
+            .stay-links a {
+                display: block;
+                padding: 0.6rem 0.75rem;
+                border: 1px solid #d5dde6;
+                border-top: 4px solid var(--stripe);
+                border-radius: 8px;
+                background: #fff;
+                color: inherit;
+                text-decoration: none;
+            }
+            .stay-links a:hover,
+            .stay-links a:focus-visible {
+                border-color: var(--stripe);
+                box-shadow: 0 2px 8px rgba(11, 31, 58, 0.12);
+            }
+            .stay-links b {
+                display: block;
+                color: var(--stripe);
+            }
+            .stay-links small {
+                display: block;
+                font-size: 0.78rem;
+                color: #5b6b7c;
+                margin-top: 0.15rem;
+            }
+            .block-stay h4 {
+                margin: 0.8rem 0 0.3rem;
+                font-size: 0.95rem;
+            }
         </style>
     </head>
     <body class="ctx-hidden landing-open">
@@ -1846,6 +1901,7 @@
                 globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
                 external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
                 check: '<path d="M20 6 9 17l-5-5"/>',
+                bed: '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>',
                 waiting: '<circle cx="12" cy="12" r="9"/>',
                 working: '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
             };
@@ -2430,7 +2486,7 @@
 
             // --- Things to do: every place Places found, with its description and why it's here ---
             function placesList(f) {
-                const places = f.places.places;
+                const places = f.places.places.filter((p) => !p.stay); // places to stay are under Where to stay
                 if (!places.length) return el("p", "hint muted", "No places came back for this trip.");
                 const days = tripDays(f.request);
                 const plan = loadPlan(f.request);
@@ -2499,6 +2555,109 @@
                 if (!list.some((x) => x.key === place.key)) list.push(place);
                 savePlan(r, plan);
             }
+            // --- Where to stay: lodging Places found (OpenStreetMap: names and kinds, no prices), and each
+            // booking site's own search with the trip's dates, guests, budget and needs filled in where its
+            // link takes them. No API and no model call: the sites check prices, availability and amenities.
+            // Airbnb amenity ids (the amenities[] link filter). Not documented by Airbnb.
+            const AIRBNB_AMENITIES = { washer: [33], dryer: [34], "washer and dryer": [33, 34], laundry: [33, 34],
+                "washing machine": [33], kitchen: [8], wifi: [4], "air conditioning": [5], pool: [7], parking: [9] };
+            function stayNights(r) {
+                return Math.max(1, Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5));
+            }
+            function stayMoney(r, amount) {
+                try {
+                    return new Intl.NumberFormat(undefined, { style: "currency", currency: r.home_currency || "USD", maximumFractionDigits: 0 }).format(amount);
+                } catch {
+                    return `${Math.round(amount)} ${r.home_currency || ""}`.trim();
+                }
+            }
+            function stayLinks(r) {
+                const where = [r.destination, r.country].filter(Boolean).join(", ");
+                const nights = stayNights(r);
+                const perNight = r.stay_budget ? Math.floor(r.stay_budget / nights) : null;
+                const needs = r.stay_needs || [];
+                const guests = r.guests ? `${r.guests} guest${r.guests > 1 ? "s" : ""}` : null;
+                const price = perNight ? `up to ${stayMoney(r, perNight)}/night` : null;
+                const url = (base, params) => {
+                    const q = new URLSearchParams();
+                    for (const [k, v] of params) if (v != null && v !== "") q.append(k, v);
+                    return `${base}?${q}`;
+                };
+                const dates = [["checkin", r.start_date], ["checkout", r.end_date]];
+                // Airbnb: dates, adults, a nightly price cap, and the amenities it has ids for
+                const airbnbIds = [...new Set(needs.flatMap((n) => AIRBNB_AMENITIES[n] || []))];
+                const airbnbNeeds = needs.filter((n) => AIRBNB_AMENITIES[n]);
+                const airbnb = url(`https://www.airbnb.com/s/${encodeURIComponent(where)}/homes`, [
+                    ...dates, ["adults", r.guests], ["price_max", perNight], ...airbnbIds.map((id) => ["amenities[]", id])]);
+                const booking = url("https://www.booking.com/searchresults.html", [
+                    ["ss", where], ...dates, ["group_adults", r.guests], ["no_rooms", 1],
+                    ["nflt", perNight ? `price=${r.home_currency || "USD"}-min-${perNight}-1` : null]]);
+                const expediaish = (base) => url(base, [["destination", where], ["startDate", r.start_date], ["endDate", r.end_date], ["adults", r.guests]]);
+                const googleText = [`places to stay in ${where}`, `${fmtDay(r.start_date, { month: "short", day: "numeric" })} to ${fmtDay(r.end_date, { month: "short", day: "numeric" })}`,
+                    guests && `for ${guests}`, perNight && `under ${stayMoney(r, perNight)} a night`, needs.length && `with ${needs.join(", ")}`].filter(Boolean).join(" ");
+                const google = url("https://www.google.com/travel/search", [["q", googleText]]);
+                // What each link fills in, and what to set on the site
+                const said = (applied, left) => {
+                    const a = ["dates", ...applied.filter(Boolean)].join(", ");
+                    const l = left.filter(Boolean);
+                    return `Filled in: ${esc(a)}` + (l.length ? `<br>Set there: ${esc(l.join(", "))}` : "");
+                };
+                const notAirbnb = needs.filter((n) => !AIRBNB_AMENITIES[n]);
+                return [
+                    ["Airbnb", airbnb, said([guests, price, ...airbnbNeeds], notAirbnb)],
+                    ["Vrbo", expediaish("https://www.vrbo.com/search"), said([guests], [price, ...needs])],
+                    ["Booking.com", booking, said([guests, price], needs)],
+                    ["Expedia", expediaish("https://www.expedia.com/Hotel-Search"), said([guests], [price, ...needs])],
+                    ["Google Hotels", google, said([guests, price, ...needs], []).replace("Filled in:", "Search words:")],
+                ];
+            }
+            function stayBlock(f) {
+                const r = f.request;
+                const block = el("section", "block block-stay");
+                block.setAttribute("aria-label", "Where to stay");
+                block.appendChild(el("h3", "", icon("bed") + "Where to stay"));
+                const nights = stayNights(r);
+                const tags = [`${fmtDay(r.start_date)} → ${fmtDay(r.end_date)} · ${nights} night${nights > 1 ? "s" : ""}`];
+                if (r.guests) tags.push(`${r.guests} guest${r.guests > 1 ? "s" : ""}`);
+                if (r.stay_budget) tags.push(`Under ${stayMoney(r, r.stay_budget)} total · about ${stayMoney(r, Math.floor(r.stay_budget / nights))}/night`);
+                if (r.stay_type) tags.push(r.stay_type[0].toUpperCase() + r.stay_type.slice(1));
+                for (const n of r.stay_needs || []) tags.push(n[0].toUpperCase() + n.slice(1));
+                const tagList = el("ul", "stay-tags");
+                tagList.setAttribute("aria-label", "Your stay");
+                tagList.innerHTML = tags.map((t) => `<li>${esc(t)}</li>`).join("");
+                block.appendChild(tagList);
+                if (!r.guests && !r.stay_budget && !(r.stay_needs || []).length)
+                    block.appendChild(el("p", "hint muted", 'Tip: say who is coming, your budget and what you need, e.g. "for 2 people under $900 total with a washer and dryer".'));
+
+                const links = el("div", "stay-links");
+                for (const [name, href, what] of stayLinks(r)) {
+                    const a = el("a", "", `<b>${esc(name)} ${icon("external")}</b><small>${what}</small>`);
+                    Object.assign(a, { href, target: "_blank", rel: "noopener" });
+                    links.appendChild(a);
+                }
+                block.appendChild(links);
+
+                const stays = (f.places?.places || []).filter((p) => p.stay);
+                block.appendChild(el("h4", "", "Places to stay near the center"));
+                if (!stays.length) {
+                    block.appendChild(el("p", "hint muted", "OpenStreetMap had no places to stay near the center. The searches above still work."));
+                } else {
+                    const list = el("ul", "place-list");
+                    for (const p of stays) {
+                        const link = p.tiktok_url || p.instagram_url;
+                        const from = link ? `From your <a href="${esc(link)}" target="_blank" rel="noopener">${p.tiktok_url ? "TikTok" : "Instagram"} save</a> · ` : "";
+                        const query = encodeURIComponent([p.name, p.city, p.country].filter(Boolean).join(" "));
+                        const about = p.place_id ? esc(p.description || p.type) : "Couldn't be looked up right now.";
+                        list.appendChild(el("li", "", `<div><b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${about}` +
+                            `<br><span class="muted">${from}<a href="https://www.google.com/search?q=${query}" target="_blank" rel="noopener">Search on Google</a></span></div>`));
+                    }
+                    block.appendChild(list);
+                }
+                block.appendChild(el("p", "chart-note",
+                    "No prices here: OpenStreetMap lists places, not rates or room features. Each booking site checks price, availability and amenities. © OpenStreetMap contributors."));
+                return block;
+            }
+
             function planBlock(f) {
                 const r = f.request;
                 const days = tripDays(r);
@@ -2642,15 +2801,16 @@
                         block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
                     } else {
                         block.appendChild(el("h3", "", icon(HEADING_ICONS[topic]) + esc(HEADINGS[topic])));
-                        // Guide and Money: the cards say it all, so their prose is not shown
-                        const cardsOnly = topic === "guide" || topic === "money";
+                        // Guide, Money and Things to do: the cards and the place list say it all, so their prose is not shown
+                        const cardsOnly = topic === "guide" || topic === "money" || topic === "todo";
                         const text = cardsOnly ? "" : sections[topic];
                         if (text) block.appendChild(el("div", "prose", prose(text)));
                         else if (!state.done && !cardsOnly) block.appendChild(el("p", "loading prose", "The writer fills this in when every agent is back..."));
                     }
                     block.appendChild(cardsFor(topic, f));
                     box.appendChild(block);
-                    if (topic === "todo" && f.places?.places?.length) box.appendChild(planBlock(f));
+                    if (topic === "todo" && f.places?.places?.some((p) => !p.stay)) box.appendChild(planBlock(f));
+                    if (topic === "todo" && f.places) box.appendChild(stayBlock(f));
                 }
                 if (!focused && sections.other) box.appendChild(el("section", "block prose", prose(sections.other)));
                 // Follow-up answers, in order, with the same page-wide footnotes

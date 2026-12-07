@@ -92,6 +92,10 @@ CATEGORIES: dict[str, dict] = {
 }
 FOOD = {"restaurant", "fast_food", "cafe", "bar", "pub", "ice_cream", "bakery"}
 CUISINE_CATEGORIES = {"restaurant", "fast_food", "cafe"}
+# Places to stay: OSM tourism=<kind>, with Nominatim's phrase for each (the backup).
+LODGING = {"hotel": "hotel", "apartment": "apartment", "guest_house": "guest house", "hostel": "hostel", "motel": "motel"}
+STAYS = 8
+STAYS_PER_KIND = 4  # a mix of kinds, unless one is preferred
 # Well-known sights: these kinds, with a Wikidata entry (a stand-in for "famous").
 TOP_SIGHT_CATEGORIES = ("museum", "castle", "place_of_worship", "attraction")
 
@@ -101,7 +105,7 @@ NOT_A_PLACE_KEYS = ("highway", "railway", "public_transport", "route", "boundary
 NAME_KEYS = ("name", "name:en")  # fixed keys: Overpass can use its index, unlike a key regex
 RELIGIONS = {"buddhist": "Buddhist temple", "shinto": "Shinto shrine", "christian": "church", "muslim": "mosque",
              "jewish": "synagogue", "hindu": "Hindu temple", "sikh": "gurdwara", "jain": "Jain temple"}
-KIND_NAMES = {"books": "bookshop", "mall": "shopping mall", "peak": "mountain", "hot_spring": "hot spring"}
+KIND_NAMES = {"guest_house": "guesthouse", "books": "bookshop", "mall": "shopping mall", "peak": "mountain", "hot_spring": "hot spring"}
 
 
 class MapError(Exception):
@@ -343,6 +347,42 @@ async def top_sights(lat: float, lon: float, breaker: Breaker | None = None) -> 
         for category in TOP_SIGHT_CATEGORIES:
             elements += await _nearby_backup(category, lat, lon, notable=True)
     return _ranked(elements, lat, lon, TOP_SIGHTS, per_kind=TOP_SIGHTS_PER_KIND)
+
+
+def is_stay(props: dict) -> bool:
+    """Whether a place is somewhere to stay (a hotel, hostel, guesthouse, apartment, or motel)."""
+    return (props.get("tags") or {}).get("tourism") in LODGING
+
+
+async def stays(lat: float, lon: float, prefer: tuple[str, ...] = (), breaker: Breaker | None = None) -> list[dict]:
+    """Up to STAYS named places to stay near a point, as props: the preferred LODGING kinds first (an
+    apartment for a traveler who wants a washer), then nearest, at most STAYS_PER_KIND of the other
+    kinds. Overpass, else Nominatim. Raises MapError when neither answers. OSM has no prices,
+    availability, or in-room amenities: the booking sites check those."""
+    kinds = "|".join(LODGING)
+    query = f'[out:json][timeout:25];\nnwr(around:{RADIUS_M},{lat},{lon})["tourism"~"^({kinds})$"]["name"];\nout center tags 300;'
+    try:
+        elements = await overpass(query, breaker)
+    except OverpassError:
+        elements = []
+        for kind in (*prefer, *(k for k in LODGING if k not in prefer))[:3]:  # one request a second: a few kinds
+            results = await _nominatim({"q": f"[{LODGING[kind]}]", "viewbox": _box(lat, lon, FOOD_BOX_DEG), "bounded": 1, "limit": 20})
+            elements += [el for el in map(_from_nominatim, results) if el and el["tags"].get("tourism") == kind]
+    out, seen, per_kind = [], set(), {}
+
+    def key(el):
+        clat, clon = _coords(el)
+        return (el["tags"].get("tourism") not in prefer, _distance_km(lat, lon, clat, clon))
+
+    for el in sorted(elements, key=key):
+        p = props_of(el)
+        kind = p["tags"].get("tourism")
+        if not p["name"] or p["place_id"] in seen or (kind not in prefer and per_kind.get(kind, 0) >= STAYS_PER_KIND):
+            continue
+        seen.add(p["place_id"])
+        per_kind[kind] = per_kind.get(kind, 0) + 1
+        out.append(p)
+    return out[:STAYS]
 
 
 def _is_poi(tags: dict) -> bool:

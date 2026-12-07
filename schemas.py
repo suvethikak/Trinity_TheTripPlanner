@@ -9,6 +9,15 @@ from pydantic import BaseModel, Field
 # (getting around, local tips) and Places (things to do).
 Topic = Literal["weather", "holidays", "money", "guide"]
 TOPICS: tuple[str, ...] = ("weather", "holidays", "money", "guide")
+StayType = Literal["hotel", "apartment", "hostel"]
+STAY_HELP = {
+    "guests": "Number of travelers, only if given ('for 2 people' -> 2)",
+    "stay_budget": ("Most the traveler will spend on lodging for the WHOLE stay, in their home currency, only if "
+                    "given ('under $900' -> 900). A per-night amount is multiplied by the number of nights"),
+    "stay_needs": ("Lodging features the traveler asked for, lowercase plain words: e.g. washer, dryer, kitchen, "
+                   "wifi, parking, pool, air conditioning, pets. Empty if none"),
+    "stay_type": "hotel, apartment, or hostel, only if the traveler asked for one",
+}
 SCOPE_HELP = ("focused: the request asks one or two specific questions and nothing more, so the answer "
               "is short; full: anything else (help planning, a general briefing, no question at all)")
 
@@ -31,6 +40,11 @@ class TripRequest(BaseModel):
     scope: Literal["focused", "full"] = Field("full", description=SCOPE_HELP)
     topics: list[Topic] = Field(default_factory=lambda: list(TOPICS),
                                 description="Topics to answer: all four for full, only the asked ones for focused")
+    # Where to stay (optional): the page's lodging search links use them; Places prefers lodging kinds that fit.
+    guests: int | None = Field(None, description=STAY_HELP["guests"])
+    stay_budget: float | None = Field(None, description=STAY_HELP["stay_budget"])
+    stay_needs: list[str] = Field(default_factory=list, description=STAY_HELP["stay_needs"])
+    stay_type: StayType | None = Field(None, description=STAY_HELP["stay_type"])
 
 
 class ParsedRequest(BaseModel):
@@ -51,6 +65,10 @@ class ParsedRequest(BaseModel):
     scope: Literal["focused", "full"] = Field("full", description=SCOPE_HELP)
     topics: list[Topic] = Field(default_factory=list, description="For focused: the topics its questions need. "
                                 "For full: leave empty (code fills all four)")
+    guests: int | None = Field(None, description=STAY_HELP["guests"])
+    stay_budget: float | None = Field(None, description=STAY_HELP["stay_budget"])
+    stay_needs: list[str] = Field(default_factory=list, description=STAY_HELP["stay_needs"])
+    stay_type: StayType | None = Field(None, description=STAY_HELP["stay_type"])
 
 
 class Holiday(BaseModel):
@@ -65,7 +83,8 @@ class Holiday(BaseModel):
 
 
 class Place(BaseModel):
-    """A thing to do: a place the traveler named, saved, or is interested in, or a well-known sight."""
+    """A thing to do (a place the traveler named, saved, or is interested in, or a well-known sight),
+    or a place to stay (stay=True: a hotel, hostel, guesthouse, or apartment)."""
 
     name: str
     city: str
@@ -80,6 +99,7 @@ class Place(BaseModel):
     place_id: str | None = Field(default=None, description="OSM id, e.g. 'node/123'; None when it could not be looked up")
     tiktok_url: str | None = None
     instagram_url: str | None = None
+    stay: bool = Field(default=False, description="A place to stay; filled in code from its OSM tags")
 
 
 class Fact(BaseModel):
