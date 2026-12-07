@@ -11,11 +11,21 @@ at most 1 request per second for the whole app, an identifying User-Agent (http_
 results cached, light use only, and "© OpenStreetMap contributors" shown wherever its data is
 used. So: one call per city per process (when the trip has a regional holiday, or when Places needs
 the city's center), spaced at least NOMINATIM_GAP_SECONDS apart; a failed lookup keeps the
-codes-only wording."""
+codes-only wording.
+
+When Nager.Date has no data for a country (about 40, mostly in Asia: India, Thailand, the UAE, ...),
+the python-holidays library (MIT, offline, no key) is the fallback: library_holidays. It names
+regional holidays by subdivision, so they become ISO 3166-2 codes (IN-TN) like Nager.Date's. Lunar
+dates (Eid, Diwali) outside the library's known tables carry "(estimated)" in their names; the fact
+says so plainly instead of stating the date as certain. With the destination's region known, library
+regional holidays elsewhere in the country are dropped, since some countries list dozens."""
 
 import asyncio
+import warnings
 import time
 from datetime import date
+
+import holidays as holiday_library
 
 from http_cache import NotFound, Unavailable, get_json
 from schemas import Fact, Holiday, TripRequest
@@ -23,7 +33,10 @@ from schemas import Fact, Holiday, TripRequest
 NAGER = "https://date.nager.at/api/v4/Holidays/{country}/{year}"
 SOURCE = "Nager.Date (date.nager.at)"
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
-REGION_SOURCE = f"{SOURCE}; destination's region from Nominatim, © OpenStreetMap contributors (ODbL)"
+NOMINATIM_CREDIT = "destination's region from Nominatim, © OpenStreetMap contributors (ODbL)"
+REGION_SOURCE = f"{SOURCE}; {NOMINATIM_CREDIT}"
+LIBRARY_SOURCE = f"python-holidays library {holiday_library.__version__} (offline; Nager.Date has no data for this country)"
+ESTIMATED = " (estimated)"  # the library's suffix for lunar dates it computes rather than looks up
 NOMINATIM_GAP_SECONDS = 1.1  # the policy allows at most 1 request per second
 
 _regions: dict[tuple[str, str], dict | None] = {}  # (city, country code) -> lookup_city, kept for the process
@@ -104,41 +117,81 @@ async def fetch_holidays(request: TripRequest) -> list[Holiday]:
     return sorted(holidays, key=lambda h: (h.date, h.scope != "national", h.name))
 
 
-def _regional_where(h: Holiday, request: TripRequest, region: dict | None) -> tuple[str, str]:
+def library_holidays(request: TripRequest) -> list[Holiday]:
+    """Public holidays between the trip's dates from the python-holidays library, in the same shape as
+    fetch_holidays. A holiday only some subdivisions have is regional, with their ISO 3166-2 codes.
+    Names are in English where the library has it. Raises NotFound if the library lacks the country."""
+    code = request.country_code.upper()
+    years = range(request.start_date.year, request.end_date.year + 1)
+    try:
+        cls = holiday_library.country_holidays(code).__class__
+    except NotImplementedError as e:
+        raise NotFound(f"python-holidays has no data for {code}") from e
+    language = "en_US" if "en_US" in (getattr(cls, "supported_languages", ()) or ()) else None
+
+    def table(subdiv=None) -> dict:
+        with warnings.catch_warnings():  # years outside its range warn; estimated names already say so
+            warnings.simplefilter("ignore")
+            found = holiday_library.country_holidays(code, subdiv=subdiv, years=years, language=language)
+        return {(day, name): None for day, names in found.items() for name in names.split("; ")}
+
+    national = table()
+    regional: dict[tuple[date, str], list[str]] = {}
+    for sub in getattr(cls, "subdivisions", ()) or ():
+        for key in table(sub).keys() - national.keys():
+            regional.setdefault(key, []).append(f"{code}-{sub}")
+    picked = [Holiday(date=d, name=n, scope="national") for d, n in national] + [
+        Holiday(date=d, name=n, scope="regional", regions=sorted(r)) for (d, n), r in regional.items()]
+    return sorted((h for h in picked if request.start_date <= h.date <= request.end_date),
+                  key=lambda h: (h.date, h.scope != "national", h.name))
+
+
+def _regional_where(h: Holiday, request: TripRequest, region: dict | None, source: str = SOURCE) -> tuple[str, str]:
     """Where a regional holiday applies, and the fact's source. With the destination's region known,
     say whether it is one of them. The text names regions in plain words, never by code (ES-AN, DE-BY):
     the codes stay on Holiday.regions for Places."""
     where = f"only in some regions of {request.country}"
     if region is None:
-        return where, SOURCE
+        return where, source
+    with_region = source.replace(SOURCE, REGION_SOURCE) if source == SOURCE else f"{source}; {NOMINATIM_CREDIT}"
     if any(c in h.regions for c in region["codes"]):
-        return f"{where}, including {region['name']}, where {request.destination} is", REGION_SOURCE
-    return f"{where}, not in {region['name']}, where {request.destination} is", REGION_SOURCE
+        return f"{where}, including {region['name']}, where {request.destination} is", with_region
+    return f"{where}, not in {region['name']}, where {request.destination} is", with_region
 
 
 def holiday_facts(holidays: list[Holiday], request: TripRequest, error: str | None = None,
-                  region: dict | None = None) -> list[Fact]:
+                  region: dict | None = None, source: str = SOURCE) -> list[Fact]:
     """One citable fact per holiday, H1, H2, ..., so the Writer can cite them. When there are none,
     or the fetch failed, a single H1 says so. region (from lookup_region) says whether a regional
-    holiday reaches the destination."""
+    holiday reaches the destination. source is Nager.Date or, as the fallback, LIBRARY_SOURCE.
+    A name ending in " (estimated)" (library lunar dates) becomes a plain "estimated date" note."""
     span = f"between {request.start_date.isoformat()} and {request.end_date.isoformat()}"
     if error:
-        return [Fact(id="H1", text=f"{error} Public holidays {span} are unknown.", source=SOURCE)]
+        return [Fact(id="H1", text=f"{error} Public holidays {span} are unknown.", source=source)]
     if not holidays:
-        return [Fact(id="H1", text=f"There are no public holidays in {request.country} {span}.", source=SOURCE)]
+        return [Fact(id="H1", text=f"There are no public holidays in {request.country} {span}.", source=source)]
     facts = []
     for i, h in enumerate(holidays, 1):
-        where, source = (f"nationwide in {request.country}", SOURCE) if h.scope == "national" else _regional_where(h, request, region)
-        facts.append(Fact(id=f"H{i}", text=f"{h.date.isoformat()} is {h.name}, a public holiday {where}.", source=source))
+        where, cite = (f"nationwide in {request.country}", source) if h.scope == "national" else _regional_where(h, request, region, source)
+        name, estimated = (h.name.removesuffix(ESTIMATED), True) if h.name.endswith(ESTIMATED) else (h.name, False)
+        day = h.date.isoformat()
+        text = (f"{name} is estimated to fall on {day} (a lunar-calendar date that may shift by a day or two), "
+                f"a public holiday {where}." if estimated else f"{day} is {name}, a public holiday {where}.")
+        facts.append(Fact(id=f"H{i}", text=text, source=cite))
     return facts
 
 
 async def load_holidays(request: TripRequest) -> tuple[list[Holiday], list[Fact]]:
     """The trip's holidays and their facts. A failed fetch gives no holidays and a fact saying why."""
+    source = SOURCE
     try:
         holidays = await fetch_holidays(request)
     except NotFound:
-        return [], holiday_facts([], request, f"Nager.Date has no holiday data for country code {request.country_code}.")
+        try:
+            holidays, source = library_holidays(request), LIBRARY_SOURCE
+        except NotFound:
+            return [], holiday_facts([], request, f"Neither Nager.Date nor the python-holidays library has holiday data "
+                                                  f"for country code {request.country_code}.")
     except Unavailable:
         return [], holiday_facts([], request, "Nager.Date could not be reached (rate limited or down).")
     region = None
@@ -151,4 +204,6 @@ async def load_holidays(request: TripRequest) -> tuple[list[Holiday], list[Fact]
         holidays = [h.model_copy(update={"destination_region": region["name"],
                                          "reaches_destination": any(c in h.regions for c in region["codes"])})
                     if h.scope == "regional" else h for h in holidays]
-    return holidays, holiday_facts(holidays, request, region=region)
+        if source == LIBRARY_SOURCE:  # the library lists every state's own days (India has 36): keep the destination's
+            holidays = [h for h in holidays if h.reaches_destination is not False]
+    return holidays, holiday_facts(holidays, request, region=region, source=source)

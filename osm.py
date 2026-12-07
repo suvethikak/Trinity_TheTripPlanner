@@ -3,7 +3,7 @@
 Overpass finds places by tag (a museum, a ramen restaurant) or by name near the center. When
 Overpass is busy, Nominatim (OSM's search) is the backup: it lists places of one kind in a box
 around the center, or finds one place by name. Nominatim's usage policy applies (one request a
-second for the whole app: holidays.nominatim_search). Overpass answers are cached on disk; errors
+second for the whole app: public_holidays.nominatim_search). Overpass answers are cached on disk; errors
 are never cached. The Nominatim backup is adapted from find_restaurants in Pam the Party Planner
 (github.com/suvethikak/pam-the-party-planner).
 
@@ -25,7 +25,7 @@ from pathlib import Path
 
 import httpx
 
-import holidays
+import public_holidays
 import http_cache
 from http_cache import get_json
 
@@ -277,7 +277,7 @@ def _box(lat: float, lon: float, deg: tuple[float, float]) -> str:
 
 async def _nominatim(params: dict) -> list[dict]:
     try:
-        return await holidays.nominatim_search({**params, "format": "jsonv2", "extratags": 1, "accept-language": "en"})
+        return await public_holidays.nominatim_search({**params, "format": "jsonv2", "extratags": 1, "accept-language": "en"})
     except Exception as e:  # noqa: BLE001 - NotFound, Unavailable, network: no answer
         raise MapError(f"OpenStreetMap could not be reached ({type(e).__name__})") from e
 

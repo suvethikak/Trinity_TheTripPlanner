@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from fastapi.responses import FileResponse, StreamingResponse
 
 from context_panel import AgentContexts, PanelHooks, add_context_panel
-from holidays import load_holidays
+from public_holidays import load_holidays
 from llm import MODEL, SETTINGS
 from request_parser import STAY_FIELDS, TRIP_FIELDS, needs_more, parse_follow_up, parse_trip
 from saved_posts import SavedPost, load_folder

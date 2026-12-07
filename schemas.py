@@ -76,7 +76,7 @@ class Holiday(BaseModel):
     name: str
     scope: Literal["national", "regional"]
     regions: list[str] = Field(default_factory=list, description="ISO 3166-2 codes, empty if national")
-    # Regional holidays only, filled in code from the destination's region (holidays.lookup_region);
+    # Regional holidays only, filled in code from the destination's region (public_holidays.lookup_region);
     # None when it is national or the region is unknown.
     destination_region: str | None = Field(default=None, description="Name of the destination's region, e.g. 'Bavaria'")
     reaches_destination: bool | None = Field(default=None, description="Whether the holiday applies at the destination")
