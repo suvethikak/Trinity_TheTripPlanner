@@ -326,6 +326,17 @@ def test_follow_up_that_moves_the_dates_briefs_a_new_trip(monkeypatch):
     assert written[-1][0] == "full" and kept.notes[0].startswith('You asked "What if I go a week later?"')
 
 
+def test_follow_up_that_moves_the_dates_tells_the_page_a_new_trip_is_coming(monkeypatch):
+    stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
+    _, trip = asyncio.run(app.trip_briefing({}, None))
+    ask_about(monkeypatch, [], start_date=date(2027, 3, 8), end_date=date(2027, 3, 12))
+    events = []
+    asyncio.run(app.follow_up(trip, "A week later?", SimpleNamespace(emit=events.append, activity=lambda *a: None)))
+    new = [e for e in events if e["type"] == "newtrip"]
+    assert new == [{"type": "newtrip", "destination": "Kyoto", "country": "Japan", "moved": False,
+                    "start_date": "2027-03-08", "end_date": "2027-03-12"}]
+
+
 def test_follow_up_to_another_city_asks_first_then_reruns_the_guide(monkeypatch):
     ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
     _, trip = asyncio.run(app.trip_briefing({}, None))
