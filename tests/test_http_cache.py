@@ -66,3 +66,20 @@ def test_403_is_unavailable_not_notfound(monkeypatch):
 
 def test_user_agent_has_a_contact_url():
     assert "https://" in http_cache.HEADERS["User-Agent"]  # Wikimedia refuses agents without one
+
+
+def test_empty_answer_is_notfound(monkeypatch):
+    """Nager.Date answers 204 with no body for a country it doesn't cover; that is no data, not a crash."""
+    real = httpx.AsyncClient
+    monkeypatch.setattr(http_cache.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(204)), **kw))
+    with pytest.raises(http_cache.NotFound):
+        get()
+
+
+def test_non_json_answer_is_unavailable(monkeypatch):
+    real = httpx.AsyncClient
+    monkeypatch.setattr(http_cache.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(200, text="<html>busy</html>")), **kw))
+    with pytest.raises(http_cache.Unavailable):
+        get()
