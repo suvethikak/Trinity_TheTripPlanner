@@ -1,10 +1,14 @@
-"""Guide sub-agent: getting around, eating, staying safe, and local customs from the destination's
-Wikivoyage article. Fixed sections looked up by heading, no semantic search.
+"""Guide sub-agent: arriving, getting around, staying safe, local customs, and phones and Wi-Fi from
+the destination's Wikivoyage article. Fixed sections looked up by heading, no semantic search.
 
 Money reads the COUNTRY article's Buy sections, so Guide reads the CITY article and skips Buy.
 A section the city article lacks is taken from the country article, and that is said in a note.
 Missing data is reported as missing, never filled in: the tool's notes on a missing article or
-section become fact G1 in code (finish_guide), since the model sometimes left them out."""
+section become fact G1 in code (finish_guide), since the model sometimes left them out.
+
+Safety advice is limited to practical tips (scams, pickpockets, taxis): the prompt says so, and a
+keyword blocklist (VIOLENT) drops violent-crime sentences from the sections before the model sees
+them and drops any fact that still matches, so such text never reaches the page."""
 
 import html
 import json
@@ -17,8 +21,9 @@ from llm import REPEAT_CALL, SETTINGS, SUBAGENT_MODEL, first_call, keep_tool_dat
 from schemas import Fact, GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
 
-# Top-level sections read, in order. Buy is left out: Money covers cash, cards, and tipping.
-GUIDE_SECTIONS = ("Get around", "Eat", "Stay safe", "Respect")
+# Top-level sections read, in order. Buy is left out: Money covers cash, cards, and tipping. Eat is
+# left out too: its tips were mostly restaurant picks, and Places covers things to do.
+GUIDE_SECTIONS = ("Get in", "Get around", "Stay safe", "Respect", "Connect")
 # Long sections cost tokens: keep each one's intro and the start of each subsection, so a long
 # "By metro" part doesn't crowd out taxis and buses. Subsections share what the intro leaves,
 # at least MIN_SUBSECTION_CHARS each.
@@ -56,6 +61,31 @@ def skim(section: str) -> str:
     for name, body in subs:
         out.append(f"{name}: {clip(body, each)}")
     return clip("\n\n".join(p for p in out if p), MAX_SECTION_CHARS)
+
+
+# Violent crime is not a practical tip a visitor acts on, and it alarms more than it helps. A backstop
+# to the prompt: sentences with these words are dropped from the sections, and facts with them too.
+VIOLENT = re.compile(
+    r"\b(murder\w*|homicides?|rap(?:e|es|ed|ists?)|sexual(?:ly)? assault\w*|assault\w*|shootings?|shot dead|"
+    r"gunfire|gunmen|gunpoint|stab(?:s|bed|bing|bings)?|kidnap\w*|terror\w*|gangs?|gang-related|armed robber\w*)\b",
+    re.IGNORECASE)
+
+
+def is_violent(text: str) -> bool:
+    return bool(VIOLENT.search(text))
+
+
+def drop_violent(section: str) -> str:
+    """The section without its violent-crime sentences; headings and every other sentence kept."""
+    lines = []
+    for line in section.split("\n"):
+        if _SUBHEADING.match(line) or not is_violent(line):
+            lines.append(line)
+            continue
+        kept = [s for s in re.split(r"(?<=[.!?])\s+", line) if not is_violent(s)]
+        if kept:
+            lines.append(" ".join(kept))
+    return "\n".join(lines)
 
 
 def _names(items: list[str], word: str) -> str:
@@ -121,7 +151,7 @@ async def _fetch_guide_sections(destination: str, country: str) -> dict:
         if text is None:
             missing.append(heading)
             continue
-        sections[heading] = {"text": skim(text), "source": _source(title, heading)}
+        sections[heading] = {"text": skim(drop_violent(text)), "source": _source(title, heading)}
 
     if missing:
         notes.append(f"Wikivoyage has no {', '.join(missing)} section for {destination} or {country}.")
@@ -138,7 +168,7 @@ async def gather_guide(request: TripRequest) -> dict:
 
 @function_tool
 async def get_guide_sections(ctx: RunContextWrapper) -> str:
-    """Get the destination's Wikivoyage sections: Get around, Eat, Stay safe, and Respect."""
+    """Get the destination's Wikivoyage sections: Get in, Get around, Stay safe, Respect, and Connect."""
     if not first_call(ctx, "get_guide_sections"):
         return REPEAT_CALL
     data = await gather_guide(ctx.context.request)
@@ -150,7 +180,7 @@ async def get_guide_sections(ctx: RunContextWrapper) -> str:
 # Facts from the model, not counting the note code adds as G1. Limits are a judgment call (keep
 # the briefing short), not a technical need: if eval results (the "facts" count in
 # evals/results/*.jsonl) show a sub-agent often wanting more, raise its limit. Money allows 6.
-MAX_FACTS = 5
+MAX_FACTS = 6
 # A fact that restates a note talks about Wikivoyage's articles, not the destination.
 _ABOUT_ARTICLES = re.compile(r"wikivoyage|\barticle\b", re.IGNORECASE)
 
@@ -170,7 +200,7 @@ def _cites(fact: Fact, source: str) -> bool:
 
 
 def section_of(data: dict, fact: Fact) -> str | None:
-    """The Wikivoyage section a fact cites (Get around, Eat, Stay safe, Respect), for the page's
+    """The Wikivoyage section a fact cites (Get in, Get around, Stay safe, Respect, Connect), for the page's
     tip cards; None if its source is none of the tool's sections."""
     return next((h for h, s in data.get("sections", {}).items() if _cites(fact, s["source"])), None)
 
@@ -190,11 +220,12 @@ def country_tag(data: dict, fact: Fact) -> str:
 
 def finish_guide(findings: GuideFindings, data: dict | None) -> GuideFindings:
     """The tool's notes (no city article, or one about another place, or Wikivoyage down) as G1,
-    then the model's facts (any that restate a note dropped, at most MAX_FACTS of them), numbered G1,
+    then the model's facts (any that restate a note or mention violent crime dropped, at most MAX_FACTS
+    of them), numbered G1,
     G2, ... A fact from a section only the country article has says so itself (country_tag), and
     any HTML entity the model wrote is turned back into its character."""
     data = data or {}
-    facts = list(findings.facts)
+    facts = [f for f in findings.facts if not is_violent(f.text)]
     if data.get("notes") or data.get("from_country"):
         facts = [f for f in facts if not _ABOUT_ARTICLES.search(f.text)]
     facts = facts[:MAX_FACTS]
@@ -213,17 +244,18 @@ guide_agent = Agent(
     instructions="""\
 You summarize the travel guide for a trip. Call get_guide_sections once.
 
-Return 3 to 5 facts a traveler needs, never more than 5, with ids G1, G2, ... Each fact cites the
+Return 3 to 6 facts a traveler needs, never more than 6, with ids G1, G2, ... Each fact cites the
 "source" of the section it came from, copied exactly. Sections can come from different articles
 (Stay safe from the country article, say), so never build a source URL yourself.
 If the tool gives notes (a missing article or a missing section), don't state them: code adds
 them as G1, on top of your facts.
-Cover getting around and staying safe first, then eating and local customs; favor what the Focus
-asks for. Prefer concrete facts: a transit pass and its price, a scam or risky area by name.
-From Eat, take only practical eating facts a visitor acts on: usual meal times, whether to book,
-how ordering or paying works, or a local set menu (like Spain's menú del día). Never a restaurant
-or food neighborhood recommendation, a dish description, or a statement about quality or price
-levels. If Eat has no such fact, give no eating fact.
+Cover getting around, arriving (Get in: how to get from the airport or station into town), and
+staying safe first, then local customs and phones and Wi-Fi (Connect: SIM cards, eSIMs, free
+Wi-Fi); favor what the Focus asks for. Prefer concrete facts: a transit pass and its price, an
+airport train and how long it takes, a scam by name.
+From Stay safe, take only practical tips a visitor acts on: scams, pickpocketing, taxi tricks,
+areas to avoid at night, or the emergency number. Never violent crime (murder, assault, shootings,
+terrorism, gangs) or crime statistics.
 Leave out currency, cash, cards, ATMs, and tipping: another agent covers money.
 State only facts in the tool's data; never add any from general knowledge.""",
     model=SUBAGENT_MODEL,
@@ -233,11 +265,11 @@ State only facts in the tool's data; never add any from general knowledge.""",
 )
 
 
-# --- The page's tip cards: Wikivoyage sections in three groups, and everything else in Other ---
+# --- The page's tip cards: Wikivoyage sections in four groups, and everything else in Other ---
 
-GUIDE_GROUPS = {"Get around": "Getting around", "Eat": "Eat", "Drink": "Eat",
-                "Respect": "Respect", "Stay safe": "Respect", "Stay healthy": "Respect"}
-GROUP_ORDER = ("Getting around", "Eat", "Respect", "Other")
+GUIDE_GROUPS = {"Get in": "Arriving and getting around", "Get around": "Arriving and getting around",
+                "Stay safe": "Stay safe", "Stay healthy": "Stay safe", "Respect": "Respect", "Connect": "Connect"}
+GROUP_ORDER = ("Arriving and getting around", "Stay safe", "Respect", "Connect", "Other")
 
 
 def guide_group(section: str | None) -> str:

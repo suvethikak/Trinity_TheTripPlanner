@@ -10,9 +10,10 @@ from subagents import guide
 
 CITY = (
     "Kyoto is a city in Japan.\n== Get around ==\nBuses.\n=== By subway ===\nTwo lines.\n"
-    "=== By bicycle ===\nRent one.\n== Buy ==\n=== Money ===\nATMs.\n== Eat ==\nTofu.\n"
+    "=== By bicycle ===\nRent one.\n== Buy ==\n=== Money ===\nATMs.\n== Eat ==\nTofu.\n== Get in ==\nTrain from KIX.\n"
 )
-COUNTRY = "== Get around ==\nTrains.\n== Stay safe ==\nVery safe.\n== Respect ==\nBow.\n"
+COUNTRY = ("== Get around ==\nTrains.\n== Stay safe ==\nVery safe.\n== Respect ==\nBow.\n"
+           "== Connect ==\nBuy a SIM at the airport.\n")
 
 
 def wikivoyage_api(articles: dict):
@@ -38,7 +39,7 @@ def test_city_sections_with_country_fallback(monkeypatch):
     api = wikivoyage_api({"Kyoto": CITY, "Japan": COUNTRY})
     monkeypatch.setattr(wikivoyage, "get_json", api)
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
-    assert list(r["sections"]) == ["Get around", "Eat", "Stay safe", "Respect"]
+    assert list(r["sections"]) == ["Get in", "Get around", "Stay safe", "Respect", "Connect"]
     assert r["sections"]["Get around"]["text"].startswith("Buses.")
     assert r["sections"]["Get around"]["source"].startswith("https://en.wikivoyage.org/wiki/Kyoto#Get_around")
     assert r["sections"]["Stay safe"] == {
@@ -46,12 +47,14 @@ def test_city_sections_with_country_fallback(monkeypatch):
         "source": "https://en.wikivoyage.org/wiki/Japan#Stay_safe (Wikivoyage, CC BY-SA 4.0)",
     }
     assert r["notes"] == []
-    assert r["from_country"] == {"city": "Kyoto", "country": "Japan", "sections": ["Stay safe", "Respect"]}
+    assert r["from_country"] == {"city": "Kyoto", "country": "Japan", "sections": ["Stay safe", "Respect", "Connect"]}
     assert "ATMs" not in str(r["sections"])  # Buy is never read: Money covers it
+    assert "Tofu" not in str(r["sections"])  # nor Eat
 
 
 def test_no_country_fetch_when_city_has_everything(monkeypatch):
-    full = "Paris, France.\n== Get around ==\na\n== Eat ==\nb\n== Stay safe ==\nc\n== Respect ==\nd\n"
+    full = ("Paris, France.\n== Get in ==\ne\n== Get around ==\na\n== Stay safe ==\nc\n== Respect ==\nd\n"
+            "== Connect ==\nf\n")
     api = wikivoyage_api({"Paris": full})
     monkeypatch.setattr(wikivoyage, "get_json", api)
     r = run(guide.fetch_guide_sections("Paris", "France"))
@@ -65,7 +68,7 @@ def test_missing_city_uses_country(monkeypatch):
     assert r["notes"][0] == ("Wikivoyage has no article named Nowhereville, so this guide is general advice for "
                              "Japan as a whole, not Nowhereville specifically.")
     assert r["sections"]["Get around"]["source"].startswith("https://en.wikivoyage.org/wiki/Japan#")
-    assert "no Eat section" in r["notes"][-1]
+    assert "no Get in section" in r["notes"][-1]
 
 
 def test_city_article_about_another_country_is_not_used(monkeypatch):
@@ -90,7 +93,7 @@ def test_api_error_counts_as_missing(monkeypatch):
 
     monkeypatch.setattr(wikivoyage, "get_json", fail)
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
-    assert r["sections"] == {} and "no Get around, Eat, Stay safe, Respect section" in r["notes"][-1]
+    assert r["sections"] == {} and "no Get in, Get around, Stay safe, Respect, Connect section" in r["notes"][-1]
 
 
 def test_rate_limit_is_not_reported_as_a_missing_article(monkeypatch):
@@ -156,8 +159,8 @@ SAFE = KYOTO_DATA["sections"]["Stay safe"]["source"]
 
 def test_finish_without_notes_only_caps_and_renumbers():
     data = dict(KYOTO_DATA, from_country=None)
-    out = guide.finish_guide(_facts("A", "B", "C", "D", "E", "F"), data)
-    assert [(f.id, f.text) for f in out.facts] == [(f"G{i}", t) for i, t in enumerate("ABCDE", 1)]
+    out = guide.finish_guide(_facts("A", "B", "C", "D", "E", "F", "G"), data)
+    assert [(f.id, f.text) for f in out.facts] == [(f"G{i}", t) for i, t in enumerate("ABCDEF", 1)]
 
 
 def test_finish_when_wikivoyage_was_unreachable():
@@ -202,7 +205,8 @@ def test_tool_sends_real_characters(monkeypatch):
 
 
 def test_one_missing_city_section_is_named_alone(monkeypatch):
-    city = "Kyoto is a city in Japan.\n== Get around ==\nBuses.\n== Eat ==\nTofu.\n== Respect ==\nBow.\n"
+    city = ("Kyoto is a city in Japan.\n== Get in ==\nTrain.\n== Get around ==\nBuses.\n== Respect ==\nBow.\n"
+            "== Connect ==\nWi-Fi.\n")
     monkeypatch.setattr(wikivoyage, "get_json", wikivoyage_api({"Kyoto": city, "Japan": COUNTRY}))
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
     assert r["from_country"]["sections"] == ["Stay safe"]
@@ -231,8 +235,8 @@ def test_whole_guide_note_is_g1_and_a_restated_note_is_dropped():
     data = {"destination_article": None, "from_country": None,
             "sections": {"Get around": {"text": "Trains.", "source": "https://en.wikivoyage.org/wiki/Japan#Get_around (Wikivoyage, CC BY-SA 4.0)"}},
             "notes": ["Wikivoyage has no article named Nowhereville, so this guide is general advice for Japan as a whole, not Nowhereville specifically."]}
-    out = guide.finish_guide(_facts("Wikivoyage has no Nowhereville article.", "A", "B", "C", "D", "E", "F"), data)
-    assert [f.text for f in out.facts] == [data["notes"][0], "A", "B", "C", "D", "E"]
+    out = guide.finish_guide(_facts("Wikivoyage has no Nowhereville article.", "A", "B", "C", "D", "E", "F", "G"), data)
+    assert [f.text for f in out.facts] == [data["notes"][0], "A", "B", "C", "D", "E", "F"]
     assert out.facts[0].source == data["sections"]["Get around"]["source"]
 
 
@@ -268,3 +272,34 @@ def test_skim_cuts_at_a_sentence_end_not_mid_word():
 def test_clip_without_a_sentence_end_cuts_at_a_word():
     assert guide.clip("word " * 100, 23) == "word word word word…"
     assert guide.clip("Short.", 100) == "Short."
+
+
+# --- Safety: practical tips only, never violent crime ---
+
+def test_drop_violent_keeps_practical_tips():
+    text = ("Pickpockets work the metro. There were two murders near the station last year. Use licensed taxis.\n"
+            "=== Scams ===\nWatch for the string scam.\nArmed robbery is rare.")
+    assert guide.drop_violent(text) == ("Pickpockets work the metro. Use licensed taxis.\n"
+                                        "=== Scams ===\nWatch for the string scam.")
+
+
+def test_violent_words_and_innocent_ones():
+    for bad in ("Gang violence is rising.", "A tourist was stabbed.", "Terrorist attacks have happened.",
+                "Shootings occur at night.", "Sexual assault is reported.", "Kidnappings for ransom."):
+        assert guide.is_violent(bad), bad
+    for ok in ("Use the gangway to board.", "Grapes are cheap.", "Photo shoots need a permit.",
+               "Taxi drivers may overcharge.", "Watch for pickpockets.", "Stable prices."):
+        assert not guide.is_violent(ok), ok
+
+
+def test_violent_sentences_never_reach_the_model(monkeypatch):
+    city = ("Lima is the capital of Peru.\n== Stay safe ==\nExpress kidnappings happen in taxis. "
+            "Only take taxis booked by app.\n")
+    monkeypatch.setattr(wikivoyage, "get_json", wikivoyage_api({"Lima": city, "Peru": COUNTRY}))
+    r = run(guide.fetch_guide_sections("Lima", "Peru"))
+    assert r["sections"]["Stay safe"]["text"] == "Only take taxis booked by app."
+
+
+def test_finish_drops_a_violent_fact_the_model_wrote():
+    out = guide.finish_guide(_facts("Take the bus.", "Murders are rare in the center.", "Bow."), dict(KYOTO_DATA, from_country=None))
+    assert [(f.id, f.text) for f in out.facts] == [("G1", "Take the bus."), ("G2", "Bow.")]
