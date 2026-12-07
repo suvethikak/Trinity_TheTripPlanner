@@ -1810,6 +1810,29 @@
                 border-color: var(--navy);
                 color: #fff;
             }
+            /* A short notice at the bottom of the screen, e.g. when a follow-up makes a new trip */
+            #toast {
+                position: fixed;
+                left: 50%;
+                bottom: 1.5rem;
+                transform: translateX(-50%);
+                z-index: 50;
+                display: flex;
+                align-items: center;
+                gap: 0.6rem;
+                max-width: min(34rem, calc(100vw - 2rem));
+                background: var(--navy);
+                color: #fff;
+                border-bottom: 3px solid var(--sign);
+                border-radius: 10px;
+                padding: 0.75rem 1.1rem;
+                font-size: 0.9rem;
+                box-shadow: 0 10px 28px rgba(11, 31, 58, 0.3);
+            }
+            #toast .i {
+                color: var(--sign);
+                flex: none;
+            }
             .qa-card.confirm .confirm-row {
                 display: flex;
                 gap: 0.5rem;
@@ -1993,6 +2016,7 @@
         </main>
 
         <div id="fn-pop" role="dialog" aria-label="Source" hidden></div>
+        <div id="toast" role="status" aria-live="polite" hidden></div>
 
         <script src="/context-panel.js"></script>
         <script>
@@ -3034,6 +3058,20 @@
                 drawTrips();
             }
 
+            // A follow-up that changed the place or dates is planned as a new trip: say so while it runs
+            let toastTimer = null;
+            function newTripToast(t) {
+                const place = t.country && t.country !== t.destination ? `${t.destination}, ${t.country}` : t.destination;
+                const short = { month: "short", day: "numeric" };
+                const when = t.start_date && t.start_date !== "None" ? `${fmtDay(t.start_date, short)} to ${fmtDay(t.end_date, short)}` : "";
+                const what = t.moved ? `to ${place}${when ? `, ${when}` : ""}` : `for ${when}`;
+                const toast = $("toast");
+                toast.innerHTML = `${icon("plane")}<span>Planning a new trip ${esc(what)}. Your earlier trip stays under Your trips.</span>`;
+                toast.hidden = false;
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => (toast.hidden = true), 6000);
+            }
+
             // --- Your trips: keep each finished briefing, and switch back to one ---
             function saveTrip() {
                 if (!state.findings || !state.done || !runId) return;
@@ -3120,6 +3158,7 @@
                     if (event.type === "start") runId = event.run_id;
                     else if (event.type === "context") showContext(runId);
                     else if (event.type === "activity") addActivity(event.agent, event.text);
+                    else if (event.type === "newtrip") newTripToast(event);
                     else if (event.type === "findings") {
                         state.findings = event.findings;
                         render();

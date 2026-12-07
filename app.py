@@ -365,6 +365,9 @@ async def retrip(old: TripRun, new: TripRequest, question: str, notes: list[str]
     Places always run again. Sub-agents go out from code, so this costs no Lead call."""
     r = old.request
     same_place = (new.destination, new.country_code) == (r.destination, r.country_code)
+    if hooks is not None:  # the page says a new trip is on its way before the sub-agents go out
+        hooks.emit({"type": "newtrip", "destination": new.destination, "country": new.country, "moved": not same_place,
+                    "start_date": str(new.start_date), "end_date": str(new.end_date)})
     request = r.model_copy(update={k: getattr(new, k) for k in (*TRIP_FIELDS, *STAY_FIELDS, "country_code", "local_currency")}
                            | ({} if same_place else {"places": []}))
     trip = TripRun(hooks=hooks, request=request, today=old.today, saves=old.saves,
