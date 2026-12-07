@@ -61,6 +61,9 @@ class TripRun:
     called: set[str] = field(default_factory=set)  # sub-agents already sent this run
     today: date = field(default_factory=date.today)  # one "today" for the Lead's instructions and the weather data
     notes: list[str] = field(default_factory=list)  # the Parser's notes for the reader (e.g. a default currency)
+    # A follow-up that moves the trip to another place waits for the traveler's yes: the question and the
+    # Parser's reading of it, so saying yes costs no second Parser call
+    pending: tuple[str, object] | None = None
 
 
 # --- Sub-agent tools: one per sub-agent, each runs once per trip ---
@@ -306,7 +309,7 @@ async def full_briefing(trip: TripRun, hooks: PanelHooks) -> dict:
     return await write(trip)
 
 
-async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> tuple[dict, TripRun]:
+async def follow_up(trip: TripRun, question: str, hooks: PanelHooks, new_trip: bool = False) -> tuple[dict, TripRun]:
     """Answer a follow-up question about a briefed trip, and return the run to keep. The Parser reads
     the question (one model call) for its topics, and for any change to the trip.
 
@@ -314,15 +317,26 @@ async def follow_up(trip: TripRun, question: str, hooks: PanelHooks) -> tuple[di
     trip (retrip). Otherwise only the sub-agents the question's topics need that have not run yet go
     out, in parallel from code, and the Writer gives a short answer from the asked topics' facts plus
     the facts code works out for it (answer_groups). A question that needs nothing new costs the
-    Parser and the Writer; one the planner can't answer ("book me a hotel") gets no facts at all."""
+    Parser and the Writer; one the planner can't answer ("book me a hotel") gets no facts at all.
+
+    A change of place is a new trip, so it first asks: the answer carries "confirm" (the new place) and
+    nothing runs. Asked again with new_trip, it briefs the new place from the kept reading."""
     trip.hooks = hooks
     r = trip.request
-    parsed, raw = await parse_follow_up(r, question, hooks, trip.today)
+    if new_trip and trip.pending and trip.pending[0] == question:
+        parsed, raw = trip.pending[1]
+    else:
+        parsed, raw = await parse_follow_up(r, question, hooks, trip.today)
+    trip.pending = None
     if parsed.request is None:  # the new dates or place don't work: say why, keep the trip
         text = " ".join(parsed.problems)
         return {"question": question, "markdown": text, "cited": text, "sections": {"intro": text},
                 "findings": findings_payload(trip)}, trip
     new = parsed.request
+    if (new.destination, new.country) != (r.destination, r.country) and not new_trip:
+        trip.pending = (question, (parsed, raw))
+        return {"question": question, "confirm": {"destination": new.destination, "country": new.country},
+                "findings": findings_payload(trip)}, trip
     if any(getattr(new, k) != getattr(r, k) for k in TRIP_FIELDS):
         return await retrip(trip, new, question, parsed.notes, hooks)
     off_topic = raw.scope == "focused" and not raw.topics
@@ -519,7 +533,7 @@ async def full(run_id: str):
 
 
 @app.get("/ask")
-async def ask(run_id: str, question: str = ""):
+async def ask(run_id: str, question: str = "", new_trip: bool = False):
     """Answer a follow-up question about a finished run, reusing its findings. Streams like /run."""
     queue: asyncio.Queue = asyncio.Queue()
     trip = trips.get(run_id)
@@ -531,7 +545,7 @@ async def ask(run_id: str, question: str = ""):
             if not question.strip():
                 raise ValueError("Type a question first.")
             hooks = PanelHooks(sessions.setdefault(run_id, AgentContexts()), queue.put_nowait)
-            answer, kept = await follow_up(trip, question.strip(), hooks)
+            answer, kept = await follow_up(trip, question.strip(), hooks, new_trip)
             if answer.get("retrip"):
                 # A changed trip is a new run with its own id, so the page can keep the old one as an
                 # earlier trip and still ask about it; the context panel carries over

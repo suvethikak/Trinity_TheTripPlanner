@@ -326,12 +326,21 @@ def test_follow_up_that_moves_the_dates_briefs_a_new_trip(monkeypatch):
     assert written[-1][0] == "full" and kept.notes[0].startswith('You asked "What if I go a week later?"')
 
 
-def test_follow_up_to_another_city_reruns_the_guide(monkeypatch):
+def test_follow_up_to_another_city_asks_first_then_reruns_the_guide(monkeypatch):
     ran = stub_pipeline(monkeypatch, ["weather", "money", "guide", "places"])
     _, trip = asyncio.run(app.trip_briefing({}, None))
     ask_about(monkeypatch, [], destination="Osaka")
-    _, kept = asyncio.run(app.follow_up(trip, "What about Osaka instead?", None))
+    q = "What about Osaka instead?"
+    out, kept = asyncio.run(app.follow_up(trip, q, None))
+    assert out["confirm"] == {"destination": "Osaka", "country": "Japan"} and kept is trip and len(ran) == 4
+    parsed = []
+
+    async def no_second_parse(*args):
+        parsed.append(args)
+    monkeypatch.setattr(app, "parse_follow_up", no_second_parse)  # yes reuses the first reading
+    _, kept = asyncio.run(app.follow_up(trip, q, None, new_trip=True))
     assert sorted(ran[4:]) == ["guide", "places", "weather"] and kept.request.destination == "Osaka"
+    assert not parsed and trip.pending is None
 
 
 def follow_up_parser(monkeypatch, raw):
@@ -366,7 +375,7 @@ def test_changed_trip_gets_a_new_run_id_and_the_old_one_stays(monkeypatch):
     from fastapi.testclient import TestClient
     old, new = SimpleNamespace(name="old"), SimpleNamespace(name="new", request=SimpleNamespace(scope="full"))
 
-    async def follow_up(trip, question, hooks):
+    async def follow_up(trip, question, hooks, new_trip):
         return {"question": question, "retrip": True}, new
     monkeypatch.setattr(app, "follow_up", follow_up)
     monkeypatch.setitem(app.trips, "r1", old)

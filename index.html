@@ -1780,6 +1780,11 @@
                 border-color: var(--navy);
                 color: #fff;
             }
+            .qa-card.confirm .confirm-row {
+                display: flex;
+                gap: 0.5rem;
+                margin-top: 0.6rem;
+            }
             #trips button[aria-current="true"] small {
                 color: var(--sign);
             }
@@ -2074,14 +2079,16 @@
                     end_date: e,
                     home_currency: $("home_currency").value.trim().toUpperCase(),
                 });
-                // The traveler's own words stay in view: in full, or the first 200 characters with "more"
-                const text = $("request").value.trim();
+                setPrompt($("request").value.trim());
+                $("form-wrap").hidden = true;
+                $("trip-line").hidden = false;
+            }
+            // The traveler's own words stay in view: in full, or the first 200 characters with "more"
+            function setPrompt(text) {
                 const long = text.length > 200;
                 $("trip-request").textContent = text ? `“${long ? text.slice(0, 200).trimEnd() + "…" : text}”` : "(none)";
                 $("trip-request").dataset.full = text ? `“${text}”` : "";
                 $("req-more").hidden = !long;
-                $("form-wrap").hidden = true;
-                $("trip-line").hidden = false;
             }
             function openForm(focusId) {
                 $("form-wrap").hidden = false;
@@ -2220,7 +2227,7 @@
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null, key: 0 };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null, key: 0, confirm: null, prompt: null };
 
             // "todo" (Things to do) is not a request topic: Places runs with the guide topic
             const TOPIC_ORDER = ["weather", "holidays", "todo", "money", "guide"];
@@ -2941,12 +2948,20 @@
                             (x.error ? `<p class="error">${esc(x.error)}</p>` : `<div class="prose">${prose(x.text)}</div>`)),
                     ),
                 );
+                if (state.confirm) {
+                    const r = f.request;
+                    $("qa").appendChild(el("div", "qa-card confirm",
+                        `<p class="q">${esc(asQuestion(state.confirm.question))}</p>` +
+                        `<p>Plan a new trip to ${esc(state.confirm.place)}? Your trip to ${esc(r.destination)} stays under Your trips.</p>` +
+                        `<div class="confirm-row"><button type="button" data-confirm="yes">${icon("plane")} Plan new trip</button>` +
+                        `<button type="button" class="quiet" data-confirm="no">Cancel</button></div>`));
+                }
                 if (state.asking) $("qa").appendChild(el("div", "qa-card", `<p class="q">${esc(state.asking)}</p><div class="flight-wait" role="status" aria-label="Looking into it">${waiting()}</div>`));
                 numberFootnotes();
             }
 
             function reset() {
-                Object.assign(state, { findings: null, sections: null, notes: [], done: false, qa: [], asking: null });
+                Object.assign(state, { findings: null, sections: null, notes: [], done: false, qa: [], asking: null, confirm: null, prompt: null });
                 $("next").hidden = true;
                 $("strip").hidden = true;
                 $("notes").hidden = true;
@@ -2982,6 +2997,7 @@
                     notes: state.notes,
                     qa: [...state.qa],
                     more: !$("more").hidden,
+                    prompt: state.prompt,
                     form: ["destination", "start_date", "end_date", "home_currency", "request"].map((id) => [id, $(id).value]),
                 });
                 drawTrips();
@@ -3010,10 +3026,11 @@
                 if (!t || state.running || key === state.key) return;
                 if (source) source.close();
                 Object.assign(state, { key, findings: t.findings, sections: t.sections, notes: t.notes, qa: [...t.qa],
-                                       done: true, asking: null, unit: null });
+                                       done: true, asking: null, unit: null, confirm: null, prompt: t.prompt });
                 runId = t.runId;
                 for (const [id, value] of t.form) $(id).value = value;
                 foldForm();
+                if (t.prompt) setPrompt(t.prompt);
                 tripCard(t.findings.request);
                 $("fallback").hidden = true;
                 // The terminal and flight log were for the last run, not this trip
@@ -3056,6 +3073,8 @@
                         // The trip before the change stays under its own key (saved when its last run finished)
                         state.key = ++tripKey;
                         if (event.run_id) runId = event.run_id;
+                        state.prompt = event.question;
+                        setPrompt(event.question);
                         // A follow-up changed the dates or the place: the briefing and its cards are redrawn
                         // for the changed trip, and earlier follow-ups (about the old trip) go
                         Object.assign(state, { findings: event.findings, sections: event.sections || {},
@@ -3070,6 +3089,15 @@
                         $("more").hidden = event.scope !== "focused";
                         finish("done");
                         $("strip").scrollIntoView({ behavior: "smooth", block: "start" });
+                    } else if (event.type === "done" && event.confirm) {
+                        // A question about another place: ask before making it a new trip
+                        const c = event.confirm;
+                        state.confirm = { question: event.question,
+                                          place: c.country && c.country !== c.destination ? `${c.destination}, ${c.country}` : c.destination };
+                        state.asking = null;
+                        render();
+                        $("more").hidden = state.findings.request.scope !== "focused";
+                        finish("done");
                     } else if (event.type === "done" && event.question) {
                         // A follow-up: its answer joins the list; the briefing above stays as it was
                         state.findings = event.findings;
@@ -3121,9 +3149,22 @@
                 const question = $("question").value.trim();
                 if (!question || !runId) return;
                 if (source) source.close();
+                state.confirm = null;
                 addActivity("", `Follow-up: ${question}`);
                 $("question").value = "";
                 listen("/ask?" + new URLSearchParams({ run_id: runId, question }), question);
+            });
+
+            // A new trip to another place, once the traveler says yes; Cancel keeps this trip as it is
+            $("qa").addEventListener("click", (e) => {
+                const b = e.target.closest("[data-confirm]");
+                if (!b || !state.confirm || state.running) return;
+                const { question } = state.confirm;
+                state.confirm = null;
+                if (b.dataset.confirm === "no") return render();
+                if (source) source.close();
+                addActivity("", `New trip: ${question}`);
+                listen("/ask?" + new URLSearchParams({ run_id: runId, question, new_trip: "1" }), question);
             });
 
             // Grow the short answer: only the sub-agents that have not run yet go out, then the Writer
@@ -3153,6 +3194,7 @@
                 reset();
                 resetContext();
                 state.key = ++tripKey;
+                state.prompt = null;
                 listen("/run?" + params);
             });
         </script>
