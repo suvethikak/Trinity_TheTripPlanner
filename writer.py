@@ -96,6 +96,11 @@ and nothing else: the facts were gathered for this question.
   fact, not the exchange rate. A question about one day is answered by that day's fact (a fact
   names each day's weekday and any holiday on it). A question about an amount of money is
   answered by the fact that converts it.
+- A question that compares days ("Which day is best for being outside?", "Which day is driest?")
+  is answered by comparing the day facts: name the best day or two and why (least rain, mildest
+  temperatures, a holiday if that matters), citing only those days' facts, and mention a day to
+  avoid if one stands out. Don't list every day. Comparing the facts you have is an answer, so
+  never say you have no data for it.
 - Cite a fact only for what it says. Never present a fact as the reason for something it doesn't
   say: a fact that tips can't go on a card supports "keep some cash for tips", not "you need cash".
 - When a fact says several things, use the part that answers the question. A tipping fact that
