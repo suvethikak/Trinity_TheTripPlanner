@@ -1095,6 +1095,9 @@
                 flex-wrap: wrap;
                 gap: 0.6rem;
             }
+            #more {
+                margin-left: auto; /* the far right of the row */
+            }
 
             footer {
                 font-size: 0.75rem;
@@ -1937,9 +1940,9 @@
                         </div>
                     </form>
                     <div class="next-buttons">
-                        <button id="more" type="button" hidden>Full briefing</button>
                         <button id="change-trip" class="quiet" type="button">Edit this trip</button>
-                        <button id="new-trip" type="button">Plan another trip</button>
+                        <button id="new-trip" class="quiet" type="button">Plan another trip</button>
+                        <button id="more" class="quiet" type="button" hidden>Full briefing</button>
                     </div>
                 </div>
             </section>
