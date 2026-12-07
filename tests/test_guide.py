@@ -39,7 +39,7 @@ def test_city_sections_with_country_fallback(monkeypatch):
     api = wikivoyage_api({"Kyoto": CITY, "Japan": COUNTRY})
     monkeypatch.setattr(wikivoyage, "get_json", api)
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
-    assert list(r["sections"]) == ["Get in", "Get around", "Stay safe", "Respect", "Connect"]
+    assert list(r["sections"]) == ["Get in", "Get around", "Stay safe", "Respect"]
     assert r["sections"]["Get around"]["text"].startswith("Buses.")
     assert r["sections"]["Get around"]["source"].startswith("https://en.wikivoyage.org/wiki/Kyoto#Get_around")
     assert r["sections"]["Stay safe"] == {
@@ -47,7 +47,8 @@ def test_city_sections_with_country_fallback(monkeypatch):
         "source": "https://en.wikivoyage.org/wiki/Japan#Stay_safe (Wikivoyage, CC BY-SA 4.0)",
     }
     assert r["notes"] == []
-    assert r["from_country"] == {"city": "Kyoto", "country": "Japan", "sections": ["Stay safe", "Respect", "Connect"]}
+    assert r["from_country"] == {"city": "Kyoto", "country": "Japan", "sections": ["Stay safe", "Respect"]}
+    assert "SIM" not in str(r["sections"])  # Connect is not read
     assert "ATMs" not in str(r["sections"])  # Buy is never read: Money covers it
     assert "Tofu" not in str(r["sections"])  # nor Eat
 
@@ -93,7 +94,7 @@ def test_api_error_counts_as_missing(monkeypatch):
 
     monkeypatch.setattr(wikivoyage, "get_json", fail)
     r = run(guide.fetch_guide_sections("Kyoto", "Japan"))
-    assert r["sections"] == {} and "no Get in, Get around, Stay safe, Respect, Connect section" in r["notes"][-1]
+    assert r["sections"] == {} and "no Get in, Get around, Stay safe, Respect section" in r["notes"][-1]
 
 
 def test_rate_limit_is_not_reported_as_a_missing_article(monkeypatch):

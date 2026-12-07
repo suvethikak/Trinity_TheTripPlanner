@@ -1,5 +1,5 @@
-"""Guide sub-agent: arriving, getting around, staying safe, local customs, and phones and Wi-Fi from
-the destination's Wikivoyage article. Fixed sections looked up by heading, no semantic search.
+"""Guide sub-agent: arriving, getting around, staying safe, and local customs from the destination's
+Wikivoyage article. Fixed sections looked up by heading, no semantic search.
 
 Money reads the COUNTRY article's Buy sections, so Guide reads the CITY article and skips Buy.
 A section the city article lacks is taken from the country article, and that is said in a note.
@@ -22,8 +22,9 @@ from schemas import Fact, GuideFindings, TripRequest
 from wikivoyage import ARTICLE_URL, LICENSE, fetch_article, find_section
 
 # Top-level sections read, in order. Buy is left out: Money covers cash, cards, and tipping. Eat is
-# left out too: its tips were mostly restaurant picks, and Places covers things to do.
-GUIDE_SECTIONS = ("Get in", "Get around", "Stay safe", "Respect", "Connect")
+# left out too: its tips were mostly restaurant picks, and Places covers things to do. Connect
+# (SIM cards, Wi-Fi) was tried and left out by choice.
+GUIDE_SECTIONS = ("Get in", "Get around", "Stay safe", "Respect")
 # Long sections cost tokens: keep each one's intro and the start of each subsection, so a long
 # "By metro" part doesn't crowd out taxis and buses. Subsections share what the intro leaves,
 # at least MIN_SUBSECTION_CHARS each.
@@ -168,7 +169,7 @@ async def gather_guide(request: TripRequest) -> dict:
 
 @function_tool
 async def get_guide_sections(ctx: RunContextWrapper) -> str:
-    """Get the destination's Wikivoyage sections: Get in, Get around, Stay safe, Respect, and Connect."""
+    """Get the destination's Wikivoyage sections: Get in, Get around, Stay safe, and Respect."""
     if not first_call(ctx, "get_guide_sections"):
         return REPEAT_CALL
     data = await gather_guide(ctx.context.request)
@@ -200,7 +201,7 @@ def _cites(fact: Fact, source: str) -> bool:
 
 
 def section_of(data: dict, fact: Fact) -> str | None:
-    """The Wikivoyage section a fact cites (Get in, Get around, Stay safe, Respect, Connect), for the page's
+    """The Wikivoyage section a fact cites (Get in, Get around, Stay safe, Respect), for the page's
     tip cards; None if its source is none of the tool's sections."""
     return next((h for h, s in data.get("sections", {}).items() if _cites(fact, s["source"])), None)
 
@@ -250,9 +251,8 @@ Return 3 to 6 facts a traveler needs, never more than 6, with ids G1, G2, ... Ea
 If the tool gives notes (a missing article or a missing section), don't state them: code adds
 them as G1, on top of your facts.
 Cover getting around, arriving (Get in: how to get from the airport or station into town), and
-staying safe first, then local customs and phones and Wi-Fi (Connect: SIM cards, eSIMs, free
-Wi-Fi); favor what the Focus asks for. Prefer concrete facts: a transit pass and its price, an
-airport train and how long it takes, a scam by name.
+staying safe first, then local customs; favor what the Focus asks for. Prefer concrete facts: a
+transit pass and its price, an airport train and how long it takes, a scam by name.
 From Stay safe, take only practical tips a visitor acts on: scams, pickpocketing, taxi tricks,
 areas to avoid at night, or the emergency number. Never violent crime (murder, assault, shootings,
 terrorism, gangs) or crime statistics.
@@ -268,8 +268,8 @@ State only facts in the tool's data; never add any from general knowledge.""",
 # --- The page's tip cards: Wikivoyage sections in four groups, and everything else in Other ---
 
 GUIDE_GROUPS = {"Get in": "Arriving and getting around", "Get around": "Arriving and getting around",
-                "Stay safe": "Stay safe", "Stay healthy": "Stay safe", "Respect": "Respect", "Connect": "Connect"}
-GROUP_ORDER = ("Arriving and getting around", "Stay safe", "Respect", "Connect", "Other")
+                "Stay safe": "Stay safe", "Stay healthy": "Stay safe", "Respect": "Respect"}
+GROUP_ORDER = ("Arriving and getting around", "Stay safe", "Respect", "Other")
 
 
 def guide_group(section: str | None) -> str:

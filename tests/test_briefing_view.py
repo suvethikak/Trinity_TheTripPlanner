@@ -44,7 +44,7 @@ def test_packing_hint_uses_rainfall_when_the_chance_is_unknown():
 
 def test_guide_sections_map_to_card_groups():
     assert [guide_group(s) for s in ("Get in", "Get around", "Stay safe", "Stay healthy", "Respect", "Connect")] == \
-        ["Arriving and getting around"] * 2 + ["Stay safe"] * 2 + ["Respect", "Connect"]
+        ["Arriving and getting around"] * 2 + ["Stay safe"] * 2 + ["Respect", "Other"]
     assert [guide_group(s) for s in ("Understand", "See", "Buy", "Eat", None)] == ["Other"] * 5
 
 
