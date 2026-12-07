@@ -117,7 +117,7 @@ async def money(ctx: RunContextWrapper[TripRun], focus: str) -> str:
 
 @function_tool
 async def guide(ctx: RunContextWrapper[TripRun], focus: str) -> str:
-    """Send the Guide sub-agent: arriving, getting around, staying safe, local customs, and phones and Wi-Fi.
+    """Send the Guide sub-agent: arriving, getting around, staying safe, and local customs.
 
     Args:
         focus: What the traveler cares about from the guide, from their request.
