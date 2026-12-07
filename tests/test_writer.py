@@ -240,7 +240,7 @@ def test_short_answer_prompt_weighs_every_fact_that_bears_on_the_question():
     # "Do I need cash?" in Italy once cited only "tips can't go on cards" and skipped "cards and ATMs
     # are widely accepted": the prompt must ask for every bearing fact and for citations that match.
     short = writer.writer_instructions(SimpleNamespace(context=SHORT), writer.writer)
-    assert "Use every fact that bears on the question" in short and "point the other way" in short
+    assert "Weigh every fact that bears on the question" in short and "point the other way" in short
     assert "Cite a fact only for what it says" in short
     assert "cards and ATMs" in short  # the worked example
     full = writer.writer_instructions(SimpleNamespace(context=REQ), writer.writer)

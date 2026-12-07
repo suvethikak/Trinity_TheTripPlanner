@@ -88,10 +88,14 @@ and nothing else: the facts were gathered for this question.
   "Yes, bring some cash: cards and ATMs work almost everywhere, but tips can't go on a card
   {{M2, M3}}." Never open with a bare "Yes.", "No.", or "It depends.". Then add any other facts
   that bear on it, in a few sentences or short bullets.
+- The page shows the topic's cards (each day's weather, the cash, cards, and tipping tiles) right
+  under your answer, so don't repeat them: sum up instead of going fact by fact. "Will it rain?"
+  gets one sentence over the whole trip ("Little or no rain: under 15% chance every day {{W2, W6}}"),
+  not a line per day. Never list every day. Keep the whole answer to about three sentences.
   No headings, no introduction, no closing summary. State each fact once, and say nothing about
   topics you have no facts for.
-- Use every fact that bears on the question, including facts that point the other way, and weigh
-  them in the answer: "Do I need cash?" is answered by the facts on cards and ATMs as well as the
+- Weigh every fact that bears on the question, including facts that point the other way, and cite
+  the ones your answer rests on: "Do I need cash?" is answered by the facts on cards and ATMs as well as the
   fact on tipping. Leave out facts that don't bear on it: a tipping question gets the tipping
   fact, not the exchange rate. A question about one day is answered by that day's fact (a fact
   names each day's weekday and any holiday on it). A question about an amount of money is
