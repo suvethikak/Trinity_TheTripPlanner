@@ -361,9 +361,94 @@
                 color: #b91c1c;
             }
 
-            /* While a run is in progress: one plain line until the cards arrive */
+            /* While a run is in progress: the briefing is held back and a plane circles a globe until the
+               Writer's text arrives. The caption under it changes as agents depart and land. */
             #loading {
-                padding: 1rem 0;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.9rem;
+                padding: 1.6rem 0 1.2rem;
+            }
+            #loading[hidden] {
+                display: none;
+            }
+            .flight-globe {
+                width: 9rem;
+                height: 9rem;
+                color: var(--navy, #0b1f3a);
+                overflow: visible;
+            }
+            .flight-globe .ring {
+                color: var(--accent);
+            }
+            .flight-globe .circling {
+                transform-origin: 44px 44px;
+                animation: spin 3.2s linear infinite;
+            }
+            .flight-globe .circling path {
+                fill: var(--sign, #ffc629);
+                stroke: var(--navy, #0b1f3a);
+                stroke-width: 1.1;
+            }
+            /* meridians sweep across the face so the globe turns under the plane */
+            .flight-globe .meridian {
+                transform-box: fill-box;
+                transform-origin: center;
+                animation: turn 4s linear infinite;
+            }
+            .flight-globe .meridian.late {
+                animation-delay: -2s;
+            }
+            @keyframes turn {
+                0% {
+                    transform: translateX(-22px) scaleX(0.05);
+                    opacity: 0;
+                }
+                15% {
+                    opacity: 1;
+                }
+                50% {
+                    transform: translateX(0) scaleX(1);
+                }
+                85% {
+                    opacity: 1;
+                }
+                100% {
+                    transform: translateX(22px) scaleX(0.05);
+                    opacity: 0;
+                }
+            }
+            /* the caption as one row of the departures board */
+            .flight-caption {
+                background: linear-gradient(#1d232b 49%, #151a20 51%);
+                color: #ffd23f;
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                font-size: 0.8rem;
+                text-transform: uppercase;
+                letter-spacing: 0.08em;
+                padding: 0.4rem 0.8rem;
+                border-radius: 5px;
+                box-shadow: inset 0 0 0 1px #2a313b;
+            }
+            .qa-card .flight-wait {
+                display: flex;
+                align-items: center;
+                gap: 0.8rem;
+                padding: 0.3rem 0;
+            }
+            .qa-card .flight-globe {
+                width: 3.2rem;
+                height: 3.2rem;
+            }
+            .qa-card .flight-caption {
+                font-size: 0.72rem;
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .flight-globe .circling,
+                .flight-globe .meridian {
+                    animation: none;
+                }
             }
 
             /* Intro on first load: the plane circles the globe beside the title, then settles as the logo */
@@ -1836,7 +1921,7 @@
             <section class="box" aria-live="polite">
                 <h2>In-flight briefing</h2>
                 <p id="placeholder" class="empty">Pick an example or fill in your trip, then press Check in and plan.</p>
-                <p id="loading" class="loading" hidden>Planning your trip...</p>
+                <div id="loading" role="status" hidden></div>
                 <div id="strip" hidden></div>
                 <div id="notes" class="notes" hidden></div>
                 <div id="answer" class="prose" hidden></div>
@@ -2087,9 +2172,36 @@
                     : '<tr class="idle"><td colspan="6">No arrivals yet</td></tr>';
             }
 
+            // --- Waiting: a plane circles the globe; the caption follows the agents ---
+            const PLANE_PATH = "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z";
+            const GLOBE =
+                `<svg class="flight-globe" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+                `<circle class="ring" cx="44" cy="44" r="36" stroke-dasharray="2 6" opacity="0.6" />` +
+                `<circle cx="44" cy="44" r="22" /><path d="M22 44h44M25 33h38M25 55h38" />` +
+                `<ellipse class="meridian" cx="44" cy="44" rx="10" ry="22" /><ellipse class="meridian late" cx="44" cy="44" rx="10" ry="22" />` +
+                `<g class="circling"><g transform="translate(44 8) rotate(45) translate(-12 -12)"><path d="${PLANE_PATH}" /></g></g></svg>`;
+            const waiting = () => `${GLOBE}<span class="flight-caption">${esc(state.caption)}</span>`;
+            function setCaption(text) {
+                state.caption = text;
+                document.querySelectorAll(".flight-caption").forEach((c) => (c.textContent = text));
+            }
+            // started and finished lines become the caption; tool calls are left to the board
+            function captionFor(agent, text) {
+                if (!agent) return;
+                if (text === "started") {
+                    if (agent === "Parser") setCaption(state.asking ? "Reading your question" : "Checking in your trip");
+                    else if (agent === "Lead") setCaption("Sending out the agents");
+                    else if (agent === "Writer") setCaption(state.asking ? "Writing the answer" : "Writing your briefing");
+                    else setCaption(`${agent} agent departed`);
+                } else if (text.startsWith("finished") && !["Parser", "Lead", "Writer"].includes(agent)) {
+                    setCaption(`${agent} agent landed`);
+                }
+            }
+
             // --- Flight log: every step, as plain lines ---
             function addActivity(agent, text, cls = "") {
                 track(agent, text);
+                captionFor(agent, text);
                 const li = document.createElement("li");
                 li.className = cls;
                 if (agent) {
@@ -2106,7 +2218,7 @@
             // --- Page state: redrawn from scratch on every event ---
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
-            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null };
+            const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null, caption: "" };
 
             // "todo" (Things to do) is not a request topic: Places runs with the guide topic
             const TOPIC_ORDER = ["weather", "holidays", "todo", "money", "guide"];
@@ -2778,8 +2890,15 @@
                 closePop();
                 const f = state.findings;
                 $("placeholder").hidden = state.running || !!f || !$("fallback").hidden;
-                $("loading").hidden = !(state.running && !f);
-                if (!f) return;
+                // A briefing being written is held back whole (strip, notes, and cards) until the Writer's
+                // text arrives; a follow-up keeps the briefing and waits in its own card below
+                const holding = state.running && !state.done && !state.asking;
+                if (holding && $("loading").hidden) $("loading").innerHTML = waiting();
+                $("loading").hidden = !holding;
+                for (const id of ["strip", "notes", "answer", "sections"]) if (holding || !f) $(id).hidden = true;
+                if (f && holding) tripCard(f.request); // the boarding pass in Check-in is not part of the briefing
+                if (!f || holding) return;
+                $("sections").hidden = false;
                 if (state.unit === null) state.unit = f.request.home_currency === "USD" ? "F" : "C";
                 renderStrip(f);
 
@@ -2820,7 +2939,7 @@
                             (x.error ? `<p class="error">${esc(x.error)}</p>` : `<div class="prose">${prose(x.text)}</div>`)),
                     ),
                 );
-                if (state.asking) $("qa").appendChild(el("div", "qa-card", `<p class="q">${esc(state.asking)}</p><p class="loading">Looking into it...</p>`));
+                if (state.asking) $("qa").appendChild(el("div", "qa-card", `<p class="q">${esc(state.asking)}</p><div class="flight-wait" role="status">${waiting()}</div>`));
                 numberFootnotes();
             }
 
@@ -2852,6 +2971,7 @@
             // done. A short answer to a focused question gets a "Full briefing" button.
             function listen(url, question = null) {
                 state.asking = question;
+                state.caption = question ? "Looking into it" : "Checking in your trip";
                 $("more").hidden = true;
                 $("next").hidden = !question;
                 $("question").disabled = $("ask").disabled = true;
