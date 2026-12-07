@@ -391,34 +391,6 @@
                 stroke: var(--navy, #0b1f3a);
                 stroke-width: 1.1;
             }
-            /* meridians sweep across the face so the globe turns under the plane */
-            .flight-globe .meridian {
-                transform-box: fill-box;
-                transform-origin: center;
-                animation: turn 4s linear infinite;
-            }
-            .flight-globe .meridian.late {
-                animation-delay: -2s;
-            }
-            @keyframes turn {
-                0% {
-                    transform: translateX(-22px) scaleX(0.05);
-                    opacity: 0;
-                }
-                15% {
-                    opacity: 1;
-                }
-                50% {
-                    transform: translateX(0) scaleX(1);
-                }
-                85% {
-                    opacity: 1;
-                }
-                100% {
-                    transform: translateX(22px) scaleX(0.05);
-                    opacity: 0;
-                }
-            }
             .qa-card .flight-wait {
                 display: flex;
                 align-items: center;
@@ -430,8 +402,7 @@
                 height: 3.2rem;
             }
             @media (prefers-reduced-motion: reduce) {
-                .flight-globe .circling,
-                .flight-globe .meridian {
+                .flight-globe .circling {
                     animation: none;
                 }
             }
@@ -2159,7 +2130,7 @@
                 `<svg class="flight-globe" viewBox="0 0 88 88" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
                 `<circle class="ring" cx="44" cy="44" r="36" stroke-dasharray="2 6" opacity="0.6" />` +
                 `<circle cx="44" cy="44" r="22" /><path d="M22 44h44M25 33h38M25 55h38" />` +
-                `<ellipse class="meridian" cx="44" cy="44" rx="10" ry="22" /><ellipse class="meridian late" cx="44" cy="44" rx="10" ry="22" />` +
+                `<ellipse cx="44" cy="44" rx="10" ry="22" />` +
                 `<g class="circling"><g transform="translate(44 8) rotate(45) translate(-12 -12)"><path d="${PLANE_PATH}" /></g></g></svg>`;
             const waiting = () => GLOBE;
 
