@@ -1870,21 +1870,20 @@
                 <div id="form-wrap">
                     <div class="examples" aria-label="Example trips">
                         <span>Try an example:</span>
-                        <button class="chip" type="button" data-example="newyork">New York, bakeries and coffee shops</button>
-                        <button class="chip" type="button" data-example="tokyo">Tokyo, ramen, temples, and gardens</button>
-                        <button class="chip" type="button" data-example="mexicocity">Mexico City, cash and rain</button>
-                        <button class="chip" type="button" data-example="chennai">Chennai at Pongal, food and art</button>
-                        <button class="chip" type="button" data-example="rome">Rome, sights, bakeries, and a place to stay</button>
+                        <button class="chip" type="button" data-example="tokyo">Tokyo: ramen, temples, and gardens</button>
+                        <button class="chip" type="button" data-example="mexicocity">Mexico City: cash and rain</button>
+                        <button class="chip" type="button" data-example="chennai">Chennai: Pongal, food, and art</button>
+                        <button class="chip" type="button" data-example="rome">Rome: sights, bakeries, and a place to stay</button>
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
                             <label>Your message: what you want to do, or what you want to know
-                                <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">First time in New York. I want to go to bakeries and other coffee shops.</textarea>
+                                <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">I want to eat ramen and sushi, visit temples, and walk in gardens.</textarea>
                             </label>
                         </div>
                         <div class="pc-addr">
                             <label>Destination
-                                <input id="destination" value="New York, USA" placeholder="City or region" autocomplete="off" />
+                                <input id="destination" value="Tokyo, Japan" placeholder="City or region" autocomplete="off" />
                             </label>
                             <div class="row">
                                 <label>Start date
@@ -2043,7 +2042,6 @@
             }
             function examples() {
                 return {
-                    newyork: ["New York, USA", day(7), day(10), "First time in New York. I want to go to bakeries and other coffee shops."],
                     tokyo: ["Tokyo, Japan", day(7), day(13), "I want to eat ramen and sushi, visit temples, and walk in gardens."],
                     mexicocity: ["Mexico City, Mexico", day(5), day(9), "Do I need cash, and will it rain?"],
                     chennai: ["Chennai, India", ...januaryDays(13, 18), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
