@@ -1787,6 +1787,7 @@
                         <button class="chip" type="button" data-example="sanfrancisco">San Francisco, food, bakeries and views</button>
                         <button class="chip" type="button" data-example="chicago">Chicago, food and parks</button>
                         <button class="chip" type="button" data-example="chennai">Chennai, food and art</button>
+                        <button class="chip" type="button" data-example="rome">Rome, sights, bakeries, and a place to stay</button>
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
@@ -1937,12 +1938,19 @@
             $("end_date").value = day(10);
 
             // --- Example trips: fill the form (dates relative to today) ---
+            // Fixed dates in the next December that has not passed, as YYYY-MM-DD
+            function decemberDays(from, to) {
+                const now = new Date();
+                const year = now.getMonth() === 11 && now.getDate() > from ? now.getFullYear() + 1 : now.getFullYear();
+                return [from, to].map((d) => `${year}-12-${String(d).padStart(2, "0")}`);
+            }
             function examples() {
                 return {
                     newyork: ["New York, USA", day(7), day(10), "First time in New York. I want to go to bakeries and other coffee shops."],
                     sanfrancisco: ["San Francisco, USA", day(10), day(13), "First time in San Francisco. I want good food, bakeries, parks with views, and some shopping."],
                     chicago: ["Chicago, USA", day(14), day(17), "First time in Chicago. I want good food and time in the parks."],
                     chennai: ["Chennai, India", day(21), day(25), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
+                    rome: ["Rome, Italy", ...decemberDays(20, 26), "I want to see the Colosseum and the Vatican Museums, and I like bakeries and coffee shops. 2 guests, $1,500 total budget for where to stay. dec 20 to 26th"],
                 };
             }
             document.querySelectorAll("[data-example]").forEach((b) =>

@@ -40,6 +40,7 @@ NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
 # A citation just after the full stop belongs to the sentence before it: move it inside.
 CITATION_AFTER_STOP = re.compile(rf"([.!?])((?:\s*\{{\s*{FACT_ID}(?:\s*,\s*{FACT_ID})*\s*\}})+)")
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+BARE_ANSWER = re.compile(r"\W*(yes|no|maybe|it depends|sometimes|not really)\W*", re.I)  # "It depends."
 ABBREVIATION = re.compile(r"(?:\b[A-Z][a-z]{0,2}|\b[a-z]|\be\.g|\bi\.e|\bapprox)\.$")  # St. Dr. U.S. e.g.
 
 
@@ -80,8 +81,10 @@ FOCUSED = f"""\
 The traveler asked a specific question. Answer it briefly in markdown from the facts you're given,
 and nothing else: the facts were gathered for this question.
 
-- Start with the direct answer to the question asked (yes, no, or it depends), then the facts
-  behind it. Write a few sentences, or a few short bullets when there are several items.
+- Open with one sentence that gives the answer and its reason, citing the facts it rests on:
+  "Yes, bring some cash: cards and ATMs work almost everywhere, but tips can't go on a card
+  {{M2, M3}}." Never open with a bare "Yes.", "No.", or "It depends.". Then add any other facts
+  that bear on it, in a few sentences or short bullets.
   No headings, no introduction, no closing summary. State each fact once, and say nothing about
   topics you have no facts for.
 - Use every fact that bears on the question, including facts that point the other way, and weigh
@@ -92,6 +95,9 @@ and nothing else: the facts were gathered for this question.
   answered by the fact that converts it.
 - Cite a fact only for what it says. Never present a fact as the reason for something it doesn't
   say: a fact that tips can't go on a card supports "keep some cash for tips", not "you need cash".
+- When a fact says several things, use the part that answers the question. A tipping fact that
+  ends "you can't add tips to a card, so you will need cash" answers a cash question with that
+  part, not with "tips are not customary".
 - If no fact answers the question, say so plainly in one sentence with no citation, such as
   "I don't have data on hotel prices." If the question isn't about the trip's weather, holidays,
   things to do, money, or getting around (booking a hotel, flights), say only this, with no citation:
@@ -232,6 +238,10 @@ def check(text: str, book: dict[str, Fact], request: TripRequest) -> list[str]:
         heads = [l.strip() for l in text.split("\n") if l.lstrip().startswith("#")]
         if heads:
             problems.append(f'Remove the heading "{heads[0]}": a short answer has no headings.')
+        first = sentences(text)[:1]
+        if first and BARE_ANSWER.fullmatch(first[0][2]):
+            problems.append(f'"{first[0][2].strip()}" gives no answer on its own: open with one sentence that '
+                            "states the answer and its reason, citing the facts it rests on.")
     elif intro:
         problems.append(f'Remove the introduction before the first section ("{intro[:60]}"): start with ## Weather.')
     for m in RAW_ID.finditer(text):
@@ -277,8 +287,11 @@ def repair(text: str, book: dict[str, Fact], request: TripRequest, out: Briefing
         text = text[text.index("## "):]
     free, seen, lines = allowed_numbers(request), set(), text.split("\n")
     kept: dict[int, list[str]] = {}
-    for li, _, s in sentences(text):
+    for n, (li, _, s) in enumerate(sentences(text)):
         ids = ids_in(s)
+        if n == 0 and focused(request) and BARE_ANSWER.fullmatch(s):  # "It depends." says nothing
+            out.dropped.append(s.strip())
+            continue
         if any(i not in book for i in ids) or unbacked_numbers(s, book, free):
             out.dropped.append(s.strip())
             continue
