@@ -1871,9 +1871,9 @@
                     <div class="examples" aria-label="Example trips">
                         <span>Try an example:</span>
                         <button class="chip" type="button" data-example="newyork">New York, bakeries and coffee shops</button>
-                        <button class="chip" type="button" data-example="sanfrancisco">San Francisco, food, bakeries and views</button>
-                        <button class="chip" type="button" data-example="chicago">Chicago, food and parks</button>
-                        <button class="chip" type="button" data-example="chennai">Chennai, food and art</button>
+                        <button class="chip" type="button" data-example="tokyo">Tokyo, ramen, temples, and gardens</button>
+                        <button class="chip" type="button" data-example="mexicocity">Mexico City, a quick question</button>
+                        <button class="chip" type="button" data-example="chennai">Chennai at Pongal, food and art</button>
                         <button class="chip" type="button" data-example="rome">Rome, sights, bakeries, and a place to stay</button>
                     </div>
                     <form id="task" class="pc-grid">
@@ -1936,7 +1936,7 @@
                     <form id="ask-form">
                         <label for="question">Ask a follow-up about this trip</label>
                         <div class="ask-row">
-                            <input id="question" placeholder="e.g. Do I need cash? Will it rain on the 20th?" autocomplete="off" />
+                            <input id="question" placeholder="e.g. Which day is best for being outside? What if I went a week later?" autocomplete="off" />
                             <button id="ask" type="submit">Ask</button>
                         </div>
                     </form>
@@ -2035,12 +2035,18 @@
                 const year = now.getMonth() === 11 && now.getDate() > from ? now.getFullYear() + 1 : now.getFullYear();
                 return [from, to].map((d) => `${year}-12-${String(d).padStart(2, "0")}`);
             }
+            // Fixed dates in the next January that has not passed (Chennai's Pongal falls around Jan 14 to 17)
+            function januaryDays(from, to) {
+                const now = new Date();
+                const year = now.getMonth() === 0 && now.getDate() <= from ? now.getFullYear() : now.getFullYear() + 1;
+                return [from, to].map((d) => `${year}-01-${String(d).padStart(2, "0")}`);
+            }
             function examples() {
                 return {
                     newyork: ["New York, USA", day(7), day(10), "First time in New York. I want to go to bakeries and other coffee shops."],
-                    sanfrancisco: ["San Francisco, USA", day(10), day(13), "First time in San Francisco. I want good food, bakeries, parks with views, and some shopping."],
-                    chicago: ["Chicago, USA", day(14), day(17), "First time in Chicago. I want good food and time in the parks."],
-                    chennai: ["Chennai, India", day(21), day(25), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
+                    tokyo: ["Tokyo, Japan", day(7), day(13), "I want to eat ramen and sushi, visit temples, and walk in gardens."],
+                    mexicocity: ["Mexico City, Mexico", day(5), day(9), "Do I need cash, and will it rain?"],
+                    chennai: ["Chennai, India", ...januaryDays(13, 18), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
                     rome: ["Rome, Italy", ...decemberDays(20, 26), "I want to see the Colosseum and the Vatican Museums, and I like bakeries and coffee shops. 2 guests, $1,500 total budget for where to stay. dec 20 to 26th"],
                 };
             }
