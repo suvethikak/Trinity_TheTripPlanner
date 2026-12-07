@@ -292,3 +292,9 @@ def test_writer_eval_wants_the_conclusion_first():
     out = writer.Briefing(markdown=late.replace("{M2}", "[1]").replace("{M3}", "[2]")
                           + f"\n\n## Sources\n\n{m['M2'].source}", cited=late)
     assert any("opening sentence does not cite ['M3']" in f for f in check(case, out, groups))
+
+
+def test_both_prompts_say_where_a_local_custom_applies():
+    for ctx in (SHORT, REQ):
+        prompt = writer.writer_instructions(SimpleNamespace(context=ctx), writer.writer)
+        assert "say where it applies" in prompt and "In Italy" in prompt

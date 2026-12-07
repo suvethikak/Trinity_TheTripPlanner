@@ -146,6 +146,6 @@
         {"id": "M4", "text": "Many restaurants add a cover charge (coperto) per person to the bill.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"}
       ]
     },
-    "expect": {"mentions": ["card", "ATM", "tip"], "cites": ["M2", "M3"], "opens_with": ["M3"], "short": true}
+    "expect": {"mentions": ["card", "ATM", "tip", "Italy"], "cites": ["M2", "M3"], "opens_with": ["M3"], "short": true}
   }
 ]
