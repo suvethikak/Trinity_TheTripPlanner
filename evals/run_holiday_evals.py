@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from holidays import load_holidays  # noqa: E402
+from public_holidays import load_holidays  # noqa: E402
 from schemas import TripRequest  # noqa: E402
 from evals.record import save  # noqa: E402
 

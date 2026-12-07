@@ -3,7 +3,7 @@
 import asyncio
 from datetime import date
 
-import holidays
+import public_holidays as holidays
 from http_cache import NotFound, Unavailable
 from schemas import TripRequest
 
@@ -98,8 +98,8 @@ def test_unknown_country_says_holidays_are_unknown(monkeypatch):
         raise NotFound("404")
 
     monkeypatch.setattr(holidays, "get_json", missing)
-    hols, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 2), code="XK", country="Kosovo")))
-    assert hols == [] and "no holiday data for country code XK" in facts[0].text and "unknown" in facts[0].text
+    hols, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 2), code="ZZ", country="Nowhere")))
+    assert hols == [] and "holiday data for country code ZZ" in facts[0].text and "unknown" in facts[0].text
 
 
 def test_unreachable_says_holidays_are_unknown(monkeypatch):
@@ -197,3 +197,74 @@ def test_city_center_and_regions_broadest_first(monkeypatch):
     assert (city["lat"], city["lon"]) == (48.14, 11.58)
     assert city["region"] == {"code": "DE-BY", "name": "Bavaria", "codes": ["DE-BY", "DE-X-1"]}  # lvl4 before lvl10
     assert run(holidays.lookup_region("Munich", "DE")) == city["region"]  # cached: same answer, no second call
+
+
+# python-holidays fallback: used only when Nager.Date has no data for the country (NotFound).
+
+TAMIL_NADU = {"Chennai": {"state": "Tamil Nadu", "ISO3166-2-lvl4": "IN-TN", "country_code": "in"}}
+
+
+def india(start, end, city="Chennai"):
+    return TripRequest(destination=city, country="India", country_code="IN", start_date=start, end_date=end,
+                       home_currency="USD", local_currency="INR", request_text="hi")
+
+
+def no_nager(places=None):
+    """Nager.Date answers NotFound (no data for the country); Nominatim answers from places."""
+    async def get_json(url, params=None):
+        if url == holidays.NOMINATIM:
+            address = (places or {}).get(params["q"])
+            return [{"address": address}] if address else []
+        raise NotFound("empty answer")
+    return get_json
+
+
+def test_library_fills_in_when_nager_has_no_data(monkeypatch):
+    monkeypatch.setattr(holidays, "get_json", no_nager())
+    hols, facts = run(holidays.load_holidays(india(date(2026, 11, 7), date(2026, 11, 9))))
+    assert ("2026-11-08", "Diwali", "national") in [(h.date.isoformat(), h.name, h.scope) for h in hols]
+    assert any(f.text == "2026-11-08 is Diwali, a public holiday nationwide in India." for f in facts)
+    assert all("python-holidays" in f.source for f in facts) and [f.id for f in facts][0] == "H1"
+
+
+def test_library_regional_holidays_carry_iso_codes(monkeypatch):
+    got = holidays.library_holidays(india(date(2027, 1, 14), date(2027, 1, 16)))
+    pongal = [h for h in got if "Pongal" in h.name]
+    assert pongal and all(h.scope == "regional" and "IN-TN" in h.regions for h in pongal)
+
+
+def test_library_keeps_only_the_destinations_regional_holidays(monkeypatch):
+    monkeypatch.setattr(holidays, "get_json", no_nager(TAMIL_NADU))
+    hols, facts = run(holidays.load_holidays(india(date(2027, 1, 1), date(2027, 1, 20))))
+    regional = [h for h in hols if h.scope == "regional"]
+    assert regional and all(h.reaches_destination and "IN-TN" in h.regions for h in regional)
+    assert any("including Tamil Nadu, where Chennai is" in f.text and "OpenStreetMap" in f.source
+               and "python-holidays" in f.source for f in facts)
+
+
+def test_library_names_are_in_english():
+    trip_my = TripRequest(destination="Kuala Lumpur", country="Malaysia", country_code="MY",
+                          start_date=date(2026, 8, 31), end_date=date(2026, 8, 31),
+                          home_currency="USD", local_currency="MYR", request_text="hi")
+    assert [h.name for h in holidays.library_holidays(trip_my) if h.scope == "national"] == ["National Day"]
+
+
+def test_estimated_lunar_date_is_said_plainly():
+    request = india(date(2040, 10, 8), date(2040, 10, 8))
+    got = holidays.library_holidays(request)
+    assert any(h.name.endswith("(estimated)") for h in got)
+    text = holidays.holiday_facts(got, request, source=holidays.LIBRARY_SOURCE)[0].text
+    assert "is estimated to fall on 2040-10-08" in text and "(estimated)" not in text
+
+
+def test_neither_source_says_unknown(monkeypatch):
+    monkeypatch.setattr(holidays, "get_json", no_nager())
+    hols, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 2), code="ZZ", country="Nowhere")))
+    assert hols == [] and "Neither Nager.Date nor the python-holidays library" in facts[0].text and "unknown" in facts[0].text
+
+
+def test_nager_stays_the_main_source(monkeypatch):
+    get_json, _ = nager({2027: Y2027})
+    monkeypatch.setattr(holidays, "get_json", get_json)
+    _, facts = run(holidays.load_holidays(trip(date(2027, 1, 1), date(2027, 1, 1))))
+    assert facts[0].source == holidays.SOURCE

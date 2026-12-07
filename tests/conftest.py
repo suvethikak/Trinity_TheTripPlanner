@@ -20,7 +20,7 @@ def fresh_wikivoyage_articles():
 @pytest.fixture(autouse=True)
 def fresh_regions(monkeypatch):
     """Each test looks up regions from its own fake API, without waiting between lookups."""
-    import holidays
+    import public_holidays as holidays
 
     holidays._regions.clear()
     monkeypatch.setattr(holidays, "NOMINATIM_GAP_SECONDS", 0)

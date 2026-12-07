@@ -15,7 +15,7 @@ interest to one of osm.CATEGORIES. Code does everything else: the lookups, the d
 and the P facts. The tools collect places on the run (`run.places`), and calling `finish` makes
 them the agent's final output, so the model never retypes data it could get wrong.
 
-The destination's center comes from Nominatim (holidays.lookup_city, cached for the process). After
+The destination's center comes from Nominatim (public_holidays.lookup_city, cached for the process). After
 one Overpass failure, a run's lookups go straight to Nominatim (Lookups.overpass); if both fail,
 later lookups don't try again (Lookups.error), and saved places are still kept, with their post
 links, marked as not looked up.
@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 from agents import Agent, FunctionToolResult, ModelSettings, RunContextWrapper, ToolsToFinalOutputResult, function_tool
 
-import holidays
+import public_holidays
 import osm
 import place_extraction
 import saved_posts
@@ -81,7 +81,7 @@ def _findings(run) -> PlacesFindings:
 async def _center(run) -> tuple[float, float]:
     """The destination's center (lat, lon). Raises osm.MapError when it can't be found."""
     try:
-        city = await holidays.lookup_city(run.request.destination, run.request.country_code)
+        city = await public_holidays.lookup_city(run.request.destination, run.request.country_code)
     except Exception as e:  # noqa: BLE001
         raise osm.MapError(f"Could not find {run.request.destination} on the map") from e
     if not city or city["lat"] is None:

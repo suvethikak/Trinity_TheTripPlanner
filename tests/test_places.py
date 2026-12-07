@@ -14,7 +14,7 @@ import httpx
 from agents import Model, ModelResponse, Runner, Usage
 from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText
 
-import holidays
+import public_holidays as holidays
 import osm
 import place_extraction
 from http_cache import Unavailable
