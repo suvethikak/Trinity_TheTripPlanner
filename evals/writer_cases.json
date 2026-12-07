@@ -142,10 +142,10 @@
       "money": [
         {"id": "M1", "text": "1 USD = 0.9213 EUR on 2026-12-02; the rate rose 1.8% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
         {"id": "M2", "text": "Credit and debit cards are widely accepted, and ATMs (Bancomat) are easy to find.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"},
-        {"id": "M3", "text": "Tips can't be added to a card payment, so leave them in cash.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Tips are not customary in Italy but are offered for special or high quality service, and hotel porters may expect a little something. It is not possible to add tips manually to a credit card bill, so you will need cash.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"},
         {"id": "M4", "text": "Many restaurants add a cover charge (coperto) per person to the bill.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"}
       ]
     },
-    "expect": {"mentions": ["card", "ATM"], "cites": ["M2", "M3"], "short": true}
+    "expect": {"mentions": ["card", "ATM", "tip"], "cites": ["M2", "M3"], "opens_with": ["M3"], "short": true}
   }
 ]

@@ -7,7 +7,7 @@ Checks: the Writer's draft passes the code checks within its one retry (no unkno
 every weather, holiday, and places fact, M1, and G1 used, no typed number
 that its cited facts don't hold); the briefing starts with a section, not a summary; no section
 twice; no raw ID or brace in what the traveler sees; a Sources list with every cited source; and
-the case's expected words appear, and the case's expected fact IDs are cited (`cites`). A short-answer case (a focused question) instead has no headings
+the case's expected words appear, the case's expected fact IDs are cited (`cites`, and `opens_with` in the first sentence). A short-answer case (a focused question) instead has no headings
 at all and stays under SHORT_WORDS words.
 
     uv run python evals/run_writer_evals.py --match "Short answer"   # only the short answers"""
@@ -61,6 +61,10 @@ def check(case: dict, out: Briefing, groups: dict) -> list[str]:
     for s in sources:
         if s not in listed:
             fails.append(f"cited source missing from Sources: {s}")
+    first = next((x for x in re.split(r"(?<=[.!?])\s+", out.cited.strip()) if x.strip()), "")
+    lead = [i for i in case["expect"].get("opens_with", []) if i not in ids_in(first)]
+    if lead:
+        fails.append(f"the opening sentence does not cite {lead}: {first[:80]}")
     missing = [i for i in case["expect"].get("cites", []) if i not in ids_in(out.cited)]
     if missing:
         fails.append(f"does not cite {missing}, which bear on the question")

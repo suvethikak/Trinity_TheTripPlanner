@@ -265,3 +265,30 @@ def test_writer_eval_flags_a_bearing_fact_left_out():
     out = writer.Briefing(markdown=both.replace("{M2}", "[1]").replace("{M3}", "[2]")
                           + f"\n\n## Sources\n\n{m['M2'].source}", cited=both)
     assert check(case, out, groups) == []
+
+
+def test_a_bare_it_depends_is_a_problem_and_repair_drops_it():
+    book = writer.fact_book(HOLIDAY_GROUPS)
+    draft = "It depends.\n\n- 2026-12-25 is Christmas Day {H1}."
+    assert any("gives no answer on its own" in p for p in writer.check(draft, book, SHORT))
+    assert writer.check("Yes, it is Christmas Day {H1}.", book, SHORT) == []
+    out = writer.Briefing(markdown="")
+    assert writer.repair(draft, book, SHORT, out) == "- 2026-12-25 is Christmas Day {H1}."
+    assert out.dropped == ["It depends."]
+    assert not any("no answer" in p for p in writer.check("Yes.\n\n" + GOOD, book, REQ))  # full briefings: not checked here
+
+
+def test_writer_eval_wants_the_conclusion_first():
+    import json
+    from pathlib import Path
+
+    from evals.run_writer_evals import check
+
+    cases = json.loads((Path(__file__).parent.parent / "evals" / "writer_cases.json").read_text())
+    case = next(c for c in cases if c["name"].startswith("Short answer: cash in Italy"))
+    groups = {k: [Fact(**f) for f in v] for k, v in case["groups"].items()}
+    m = {f.id: f for f in groups["money"]}
+    late = "Cards and ATMs work widely {M2}. Tips are not customary, and they can't go on a card {M3}."
+    out = writer.Briefing(markdown=late.replace("{M2}", "[1]").replace("{M3}", "[2]")
+                          + f"\n\n## Sources\n\n{m['M2'].source}", cited=late)
+    assert any("opening sentence does not cite ['M3']" in f for f in check(case, out, groups))
