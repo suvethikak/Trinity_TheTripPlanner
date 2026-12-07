@@ -4,12 +4,6 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Trinity the Trip Planner</title>
-        <!-- Chart.js, pinned: the money trend chart. The hash makes the browser refuse a changed file. -->
-        <script
-            src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"
-            integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ"
-            crossorigin="anonymous"
-        ></script>
         <style>
             /* Travel theme: one deep-teal accent on a warm off-white page, white rounded cards */
             :root {
@@ -238,6 +232,117 @@
                 text-transform: none;
                 letter-spacing: 0;
                 font-weight: 400;
+            }
+            /* Agent terminal: a departures and arrivals board */
+            .board {
+                background: #12161c;
+                border-radius: 10px;
+                padding: 0.75rem 0.9rem 0.9rem;
+                margin: 0.6rem 0 0.5rem;
+                color: #ffd23f;
+                font-family: ui-monospace, "SF Mono", Menlo, monospace;
+                box-shadow: inset 0 0 0 1px #2a313b;
+                overflow-x: auto;
+            }
+            .board-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 1rem;
+                font-family: system-ui, sans-serif;
+                font-weight: 700;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+                color: #fff;
+                font-size: 0.85rem;
+                padding-bottom: 0.4rem;
+            }
+            .board-head > span:first-child {
+                display: flex;
+                align-items: center;
+                gap: 0.45rem;
+            }
+            .board-head .i {
+                width: 1.1rem;
+                height: 1.1rem;
+                color: #ffd23f;
+            }
+            .board-head.arrivals {
+                margin-top: 0.9rem;
+            }
+            .board-sub {
+                font-weight: 400;
+                letter-spacing: 0.04em;
+                text-transform: none;
+                color: #8b95a3;
+                font-size: 0.75rem;
+            }
+            table.fids {
+                width: 100%;
+                border-collapse: separate;
+                border-spacing: 0 3px;
+                font-size: 0.78rem;
+                text-transform: uppercase;
+                letter-spacing: 0.06em;
+            }
+            table.fids th {
+                text-align: left;
+                font-weight: 400;
+                color: #8b95a3;
+                font-size: 0.68rem;
+                padding: 0 0.6rem 0.15rem 0;
+            }
+            table.fids td {
+                background: linear-gradient(#1d232b 49%, #151a20 51%);
+                padding: 0.3rem 0.6rem;
+                white-space: nowrap;
+            }
+            table.fids td:first-child {
+                border-radius: 4px 0 0 4px;
+            }
+            table.fids td:last-child {
+                border-radius: 0 4px 4px 0;
+            }
+            table.fids tbody tr:not(.idle) {
+                animation: flap 0.35s ease-out;
+            }
+            @keyframes flap {
+                from {
+                    transform: rotateX(80deg);
+                    opacity: 0.3;
+                }
+            }
+            table.fids tr.idle td {
+                color: #5d6672;
+                text-align: center;
+            }
+            table.fids .gate {
+                color: #fff;
+                font-weight: 700;
+            }
+            .remark.boarding {
+                color: #ffd23f;
+                animation: blink 1s steps(2, start) infinite;
+            }
+            .remark.flying {
+                color: #7cc4ff;
+            }
+            .remark.landed {
+                color: #4ade80;
+            }
+            .remark.cancelled {
+                color: #f87171;
+            }
+            @keyframes blink {
+                to {
+                    visibility: hidden;
+                }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                table.fids tbody tr,
+                .remark.boarding {
+                    animation: none;
+                }
             }
             #activity {
                 list-style: none;
@@ -661,61 +766,48 @@
                 font-size: 1rem;
             }
 
-            /* Money */
-            table.convert {
-                border-collapse: collapse;
+            /* Money: small on purpose */
+            .money-rate {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 0.4rem;
                 font-size: 0.9rem;
-                font-variant-numeric: tabular-nums;
+                margin-bottom: 0.4rem;
             }
-            table.convert th,
-            table.convert td {
-                padding: 0.3rem 1rem 0.3rem 0;
-                text-align: right;
-                border-bottom: 1px solid var(--line);
+            .money-rate .i {
+                color: var(--stripe);
             }
-            table.convert :is(td, th):nth-child(3) {
-                padding-left: 1.25rem;
-                border-left: 1px solid var(--line);
+            .money-tips {
+                list-style: none;
+                display: grid;
+                gap: 0.3rem;
+                font-size: 0.83rem;
+                line-height: 1.45;
             }
-            table.convert th {
+            .money-tips li {
+                display: grid;
+                grid-template-columns: 7.5rem 1fr;
+                gap: 0.6rem;
+            }
+            .money-tips .label {
+                display: flex;
+                align-items: center;
+                gap: 0.35rem;
                 font-weight: 600;
-                color: var(--muted);
-                font-size: 0.75rem;
-            }
-            .rate-head {
-                font-size: 1.15rem;
-                margin-bottom: 0.6rem;
-            }
-            .rate-head b {
-                font-family: Georgia, "Times New Roman", serif;
-                font-size: 1.4rem;
+                font-size: 0.72rem;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
                 color: var(--accent-dark);
             }
-            .money-top {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 1.5rem;
-                align-items: flex-start;
+            .money-tips .i {
+                width: 0.95rem;
+                height: 0.95rem;
             }
-            .trend {
-                flex: 1;
-                min-width: 14rem;
+            .block-money {
+                padding-top: 0.9rem;
+                padding-bottom: 0.9rem;
             }
-            .trend .chart {
-                height: 60px;
-                margin-top: 0.25rem;
-            }
-            .trend .label {
-                font-size: 0.9rem;
-            }
-            .tile {
-                flex: 1;
-                min-width: 12rem;
-            }
-            .tile .icon {
-                color: var(--accent);
-            }
-            .tile h4,
             .guide-card h4 {
                 font-size: 0.8rem;
                 text-transform: uppercase;
@@ -775,8 +867,148 @@
                 line-height: 1.5;
             }
             .place-list li {
-                padding: 0.4rem 0;
+                padding: 0.5rem 0;
                 border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: 1rem;
+                cursor: grab;
+            }
+            .plan-add {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 0.25rem;
+                flex-shrink: 0;
+            }
+            .plan-add select {
+                font: inherit;
+                font-size: 0.8rem;
+                padding: 0.2rem 0.4rem;
+                border: 1px solid var(--line);
+                border-radius: 6px;
+                background: var(--card);
+                max-width: 11rem;
+            }
+            .planned {
+                display: flex;
+                align-items: center;
+                gap: 0.2rem;
+                font-size: 0.75rem;
+                color: #15803d;
+                font-weight: 600;
+            }
+            .planned .i {
+                width: 0.9rem;
+                height: 0.9rem;
+            }
+
+            /* My plan: one column per trip day */
+            .block-plan {
+                --stripe: #0f766e;
+                --tint: #ecf7f5;
+            }
+            .plan-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+                gap: 0.6rem;
+                margin-top: 0.6rem;
+                position: relative;
+                z-index: 1;
+            }
+            .plan-day {
+                background: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                padding: 0.55rem 0.6rem;
+                min-height: 7rem;
+                font-size: 0.82rem;
+            }
+            .plan-day.over {
+                border-color: var(--stripe);
+                background: var(--tint);
+            }
+            .plan-date {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0.35rem;
+                padding-bottom: 0.35rem;
+                border-bottom: 1px solid var(--line);
+                margin-bottom: 0.35rem;
+            }
+            .plan-weather {
+                margin-left: auto;
+                display: flex;
+                align-items: center;
+                gap: 0.15rem;
+                color: var(--muted);
+            }
+            .plan-weather .i {
+                width: 1rem;
+                height: 1rem;
+            }
+            .plan-hol {
+                font-size: 0.72rem;
+                color: #b45309;
+                margin-bottom: 0.3rem;
+            }
+            .plan-day ul {
+                list-style: none;
+                display: grid;
+                gap: 0.3rem;
+            }
+            .plan-item {
+                display: grid;
+                grid-template-columns: 1fr auto;
+                background: var(--tint);
+                border-radius: 6px;
+                padding: 0.3rem 0.4rem;
+                cursor: grab;
+                line-height: 1.3;
+            }
+            .plan-item a {
+                color: var(--ink);
+                font-weight: 600;
+                text-decoration: none;
+            }
+            .plan-item a:hover {
+                text-decoration: underline;
+            }
+            .plan-item .muted {
+                grid-column: 1;
+                font-size: 0.72rem;
+                color: var(--muted);
+            }
+            .plan-x {
+                grid-row: 1 / span 2;
+                grid-column: 2;
+                align-self: center;
+                background: none;
+                border: none;
+                color: var(--muted);
+                font-size: 1rem;
+                cursor: pointer;
+                padding: 0 0.2rem;
+                min-height: 0;
+            }
+            .plan-x:hover {
+                background: none;
+                color: #b91c1c;
+            }
+            .plan-empty {
+                color: #a39e94;
+                font-size: 0.75rem;
+                text-align: center;
+                padding: 1rem 0;
+                border: 1px dashed var(--line);
+                border-radius: 6px;
+            }
+            .plan-clear {
+                margin-top: 0.6rem;
+                position: relative;
+                z-index: 1;
             }
             .place-list .muted {
                 color: #6b6b6b;
@@ -1083,11 +1315,13 @@
                     min-height: 0;
                     padding: 0.25rem 0.45rem;
                 }
-                .tile,
-                .guide-card,
-                .trend {
+                .guide-card {
                     flex-basis: 100%;
                     min-width: 0;
+                }
+                .money-tips li {
+                    grid-template-columns: 1fr;
+                    gap: 0.1rem;
                 }
                 #trip-card .dest {
                     font-size: 1.3rem;
@@ -1117,7 +1351,7 @@
                     </span>
                     <h1>Trinity the Trip Planner<span class="sub">Weather, holidays, money, and local tips for your trip.</span></h1>
                 </div>
-                <button id="toggle-ctx" class="link" type="button" aria-pressed="false" aria-controls="context-panel">Agent trace</button>
+                <button id="toggle-ctx" class="link" type="button" aria-pressed="false" aria-controls="context-panel" title="Every message each agent saw">Control tower</button>
             </header>
 
             <section class="box" id="trip-box">
@@ -1165,8 +1399,20 @@
             </section>
 
             <section class="box" id="progress-box" hidden>
-                <h2>Agent steps <span id="status"></span></h2>
-                <button id="steps-toggle" class="link" type="button" aria-expanded="false" aria-controls="activity">Show agent steps</button>
+                <h2>Agent terminal <span id="status"></span></h2>
+                <div class="board" role="region" aria-label="Agents: departures and arrivals">
+                    <div class="board-head"><span><span data-icon="plane"></span> Departures</span><span class="board-sub">Agents sent out</span></div>
+                    <table class="fids">
+                        <thead><tr><th>Time</th><th>Flight</th><th>Agent</th><th>To</th><th>Gate</th><th>Remarks</th></tr></thead>
+                        <tbody id="departures"><tr class="idle"><td colspan="6">No departures yet</td></tr></tbody>
+                    </table>
+                    <div class="board-head arrivals"><span><span data-icon="landing"></span> Arrivals</span><span class="board-sub">Agents back with findings</span></div>
+                    <table class="fids">
+                        <thead><tr><th>Time</th><th>Flight</th><th>Agent</th><th>From</th><th>Gate</th><th>Remarks</th></tr></thead>
+                        <tbody id="arrivals"><tr class="idle"><td colspan="6">No arrivals yet</td></tr></tbody>
+                    </table>
+                </div>
+                <button id="steps-toggle" class="link" type="button" aria-expanded="false" aria-controls="activity">Show flight log</button>
                 <ol id="activity" hidden><li class="empty">Each agent's steps appear here.</li></ol>
             </section>
 
@@ -1234,6 +1480,7 @@
                 compass: '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"/>',
                 pin: '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
                 plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+                landing: '<path d="M2 22h20"/><path d="M3.77 10.77 2 9l2-4.5 1.1.55c.55.28.9.84.9 1.45s.35 1.17.9 1.45L8 8.5l3-6 1.05.53a2 2 0 0 1 1.09 1.52l.72 5.4a2 2 0 0 0 1.09 1.52l4.4 2.2c.42.22.78.55 1.01.96l.6 1.03c.49.88-.06 1.98-1.06 2.1l-1.18.15c-.47.06-.95-.02-1.37-.24L4.29 11.15a2 2 0 0 1-.52-.38Z"/>',
                 globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
                 external: '<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
                 check: '<path d="M20 6 9 17l-5-5"/>',
@@ -1319,6 +1566,7 @@
                 if (source) source.close();
                 reset();
                 $("activity").replaceChildren();
+                resetBoard();
                 $("progress-box").hidden = true;
                 $("destination").value = "";
                 $("request").value = "";
@@ -1332,7 +1580,7 @@
                 const open = $("activity").hidden;
                 $("activity").hidden = !open;
                 $("steps-toggle").setAttribute("aria-expanded", String(open));
-                $("steps-toggle").textContent = open ? "Hide agent steps" : "Show agent steps";
+                $("steps-toggle").textContent = open ? "Hide flight log" : "Show flight log";
             });
 
 
@@ -1340,11 +1588,72 @@
             $("toggle-ctx").addEventListener("click", () => {
                 const hidden = document.body.classList.toggle("ctx-hidden");
                 $("toggle-ctx").setAttribute("aria-pressed", String(!hidden));
-                $("toggle-ctx").textContent = hidden ? "Agent trace" : "Hide agent trace";
+                $("toggle-ctx").textContent = hidden ? "Control tower" : "Hide control tower";
             });
 
-            // --- Activity ---
+            // --- Agent terminal: every agent is a flight with a gate; the board flips as its steps come in ---
+            const FLIGHTS = {
+                Parser: ["TP 101", "A1", "Your request"],
+                Lead: ["TP 202", "A2", "All gates"],
+                Weather: ["TP 310", "B1", "Open-Meteo"],
+                Money: ["TP 320", "B2", "Wikivoyage"],
+                Guide: ["TP 330", "B3", "Wikivoyage"],
+                Places: ["TP 340", "B4", "OpenStreetMap"],
+                "Caption places": ["TP 341", "B5", "Your saved posts"],
+                Writer: ["TP 505", "C1", "Your briefing"],
+            };
+            const flights = new Map(); // agent -> { dep, arr, remark, cls }
+            const clock = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            function flightOf(agent) {
+                if (!FLIGHTS[agent]) FLIGHTS[agent] = [`TP ${600 + Object.keys(FLIGHTS).length}`, "D" + (Object.keys(FLIGHTS).length - 7), agent];
+                return FLIGHTS[agent];
+            }
+            function track(agent, text) {
+                if (!agent) return;
+                const f = flights.get(agent) || {};
+                if (text === "started") {
+                    if (!f.dep || f.arr) Object.assign(f, { dep: clock(), arr: null });
+                    Object.assign(f, { remark: "Boarding", cls: "boarding" });
+                } else if (text.startsWith("called ")) {
+                    Object.assign(f, { dep: f.dep || clock(), remark: "In flight · " + text.slice(7).replace(/_/g, " "), cls: "flying" });
+                } else if (text.startsWith("handed off")) {
+                    Object.assign(f, { remark: "Transfer", cls: "flying" });
+                } else if (text.startsWith("finished")) {
+                    Object.assign(f, { dep: f.dep || clock(), arr: clock(), remark: "Landed", cls: "landed" });
+                }
+                flights.set(agent, f);
+                drawBoard();
+            }
+            // When the run ends: flights still up have landed (done) or are cancelled (failed)
+            function closeBoard(ok) {
+                for (const f of flights.values())
+                    if (!f.arr) Object.assign(f, ok ? { arr: clock(), remark: "Landed", cls: "landed" } : { remark: "Cancelled", cls: "cancelled" });
+                drawBoard();
+            }
+            function resetBoard() {
+                flights.clear();
+                drawBoard();
+            }
+            function drawBoard() {
+                const row = (time, agent, f, arriving) => {
+                    const [flight, gate, to] = flightOf(agent);
+                    return `<tr><td>${time}</td><td>${flight}</td><td>${esc(agent)}</td><td>${esc(to)}</td>
+                            <td class="gate">${gate}</td><td class="remark ${f.cls}">${esc(arriving ? "Landed" : f.remark)}</td></tr>`;
+                };
+                const all = [...flights.entries()];
+                const dep = all.filter(([, f]) => f.dep).sort((a, b) => a[1].dep.localeCompare(b[1].dep));
+                const arr = all.filter(([, f]) => f.arr).sort((a, b) => a[1].arr.localeCompare(b[1].arr));
+                $("departures").innerHTML = dep.length
+                    ? dep.map(([a, f]) => row(f.dep, a, f, false)).join("")
+                    : '<tr class="idle"><td colspan="6">No departures yet</td></tr>';
+                $("arrivals").innerHTML = arr.length
+                    ? arr.map(([a, f]) => row(f.arr, a, f, true)).join("")
+                    : '<tr class="idle"><td colspan="6">No arrivals yet</td></tr>';
+            }
+
+            // --- Flight log: every step, as plain lines ---
             function addActivity(agent, text, cls = "") {
+                track(agent, text);
                 const li = document.createElement("li");
                 li.className = cls;
                 if (agent) {
@@ -1362,7 +1671,6 @@
             // findings: the server's payload (app.findings_payload); sections: the Writer's checked text by
             // topic, IDs still in braces (null until the Writer is done).
             const state = { findings: null, sections: null, notes: [], done: false, unit: null, fnOrder: [], running: false, qa: [], asking: null };
-            const charts = [];
 
             // "todo" (Things to do) is not a request topic: Places runs with the guide topic
             const TOPIC_ORDER = ["weather", "holidays", "todo", "money", "guide"];
@@ -1658,96 +1966,30 @@
                 ["tipping", "coins", "Tipping"],
                 ["other", "wallet", "Good to know"],
             ];
-            // The Money section is cards only: a rate headline, the converter, the trend, then the tiles
+            // Money, kept small: one rate line, then the tips as short labelled rows
             function moneyCards(m, facts) {
-                const box = el("div");
+                const box = el("div", "money-compact");
                 if (m.rate != null) {
                     const rateFact = Object.values(facts).find((f) => f.id.startsWith("M") && f.topic === "rate") || facts.M1;
                     box.appendChild(
-                        el(
-                            "p",
-                            "rate-head",
-                            `<b>1 ${esc(m.base)} = ${fmtNum(m.rate)} ${esc(m.quote)}</b> <span class="muted">on ${esc(longDay(m.rate_date))}</span>` +
-                                (rateFact ? footnote(rateFact.id) : ""),
-                        ),
+                        el("p", "money-rate",
+                            `${icon("coins")} <b>1 ${esc(m.base)} = ${fmtNum(m.rate)} ${esc(m.quote)}</b> <span class="muted">on ${esc(longDay(m.rate_date))}</span>` +
+                                (rateFact ? footnote(rateFact.id) : "")),
                     );
+                } else if (facts.M1) {
+                    box.appendChild(el("p", "money-rate", esc(facts.M1.text) + footnote("M1")));
                 }
-                const top = el("div", "money-top");
-                if (m.rate == null) {
-                    const m1 = facts.M1;
-                    top.appendChild(el("p", "", m1 ? esc(m1.text) + footnote("M1") : "No exchange rate is available."));
-                } else {
-                    const rows = [10, 50, 100].map((n, i) => {
-                        const back = m.local_amounts[i];
-                        return `<tr><td>${money(n, m.base)}</td><td>${money(n * m.rate, m.quote)}</td>
-                                <td>${back != null ? money(back, m.quote) : ""}</td><td>${back != null ? money(back / m.rate, m.base) : ""}</td></tr>`;
-                    });
-                    top.appendChild(
-                        el(
-                            "table",
-                            "convert",
-                            `<caption class="sr-only">Currency converter at 1 ${esc(m.base)} = ${fmtNum(m.rate)} ${esc(m.quote)}</caption>
-                             <thead><tr><th>${esc(m.base)}</th><th>${esc(m.quote)}</th><th>${esc(m.quote)}</th><th>${esc(m.base)}</th></tr></thead>
-                             <tbody>${rows.join("")}</tbody>`,
-                        ),
-                    );
-                    if (m.trend) top.appendChild(sparkline(m));
-                }
-                box.appendChild(top);
-                const tiles = el("div", "cards");
-                tiles.style.marginTop = "0.75rem";
+                const tips = el("ul", "money-tips");
                 for (const [topic, name, label] of TILES) {
                     const found = Object.values(facts).filter((f) => f.id.startsWith("M") && f.topic === topic);
-                    if (!found.length) continue; // no fact, no tile
-                    tiles.appendChild(
-                        el(
-                            "div",
-                            "card tile",
-                            `<h4><span class="icon">${icon(name)}</span> ${label}</h4>` +
-                                found.map((f) => `<p>${esc(f.text)}${footnote(f.id)}</p>`).join(""),
-                        ),
+                    if (!found.length) continue; // no fact, no row
+                    tips.appendChild(
+                        el("li", "", `<span class="label">${icon(name)} ${label}</span>` +
+                            `<span>${found.map((f) => esc(f.text) + footnote(f.id)).join(" ")}</span>`),
                     );
                 }
-                if (tiles.children.length) box.appendChild(tiles);
+                if (tips.children.length) box.appendChild(tips);
                 return box;
-            }
-
-            function sparkline(m) {
-                const t = m.trend;
-                const wrap = el("div", "trend");
-                const pct = Math.round(Math.abs(t.change_percent));
-                const arrow = pct === 0 ? "→" : t.change_percent > 0 ? "↑" : "↓";
-                const words =
-                    pct === 0
-                        ? `Your ${m.base} buys about the same ${m.quote} as 90 days ago.`
-                        : `Your ${m.base} buys ${pct}% ${t.change_percent > 0 ? "more" : "less"} ${m.quote} than 90 days ago.`;
-                wrap.appendChild(el("div", "label", `<span aria-hidden="true">${arrow}</span> ${esc(words)}`));
-                const holder = el("div", "chart");
-                const canvas = el("canvas");
-                canvas.setAttribute("role", "img");
-                canvas.setAttribute("aria-label", "Exchange rate over the last 90 days");
-                holder.appendChild(canvas);
-                wrap.appendChild(holder);
-                wrap.appendChild(
-                    el("p", "sr-only", `Since ${longDay(t.from_date)}, 1 ${m.base} ranged from ${fmtNum(t.low)} to ${fmtNum(t.high)} ${m.quote}, starting at ${fmtNum(t.from_rate)}.`),
-                );
-                if (window.Chart)
-                    charts.push(
-                        new Chart(canvas, {
-                            type: "line",
-                            data: {
-                                labels: t.series.map((p) => p.date),
-                                datasets: [{ data: t.series.map((p) => p.rate), borderColor: "#111", borderWidth: 1.5, pointRadius: 0, tension: 0.2 }],
-                            },
-                            options: {
-                                maintainAspectRatio: false,
-                                animation: false,
-                                plugins: { legend: { display: false }, tooltip: { enabled: true, intersect: false, mode: "index" } },
-                                scales: { x: { display: false }, y: { display: false } },
-                            },
-                        }),
-                    );
-                return wrap;
             }
 
             // --- Holidays: a calendar of the trip, holidays marked; closures only where Places found one ---
@@ -1798,6 +2040,8 @@
             function placesList(f) {
                 const places = f.places.places;
                 if (!places.length) return el("p", "hint muted", "No places came back for this trip.");
+                const days = tripDays(f.request);
+                const plan = loadPlan(f.request);
                 const list = el("ul", "place-list");
                 for (const p of places) {
                     const link = p.tiktok_url || p.instagram_url;
@@ -1808,13 +2052,123 @@
                     const query = encodeURIComponent([p.name, p.city, p.country].filter(Boolean).join(" "));
                     const map = `${why ? " · " : ""}<a href="https://www.google.com/search?q=${query}" target="_blank" rel="noopener">Search on Google</a>`;
                     const about = p.place_id ? esc(p.description || p.type) : "Couldn't be looked up right now.";
-                    list.appendChild(el("li", "", `<b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${about}` +
-                        (why || map ? `<br><span class="muted">${why}${map}</span>` : "")));
+                    const on = days.map((d, i) => ((plan[d] || []).some((x) => x.key === placeKey(p)) ? `Day ${i + 1}` : "")).filter(Boolean);
+                    const li = el("li", "", `<div><b>${esc(p.name)}</b> <span class="muted">${esc(p.type)}</span><br>${about}` +
+                        `<br><span class="muted">${why}${map}</span></div>` +
+                        `<div class="plan-add">${on.length ? `<span class="planned">${icon("check")} ${on.join(", ")}</span>` : ""}
+                            <select aria-label="Add ${esc(p.name)} to a day of my plan">
+                                <option value="">+ Add to my plan</option>
+                                ${days.map((d, i) => `<option value="${d}">Day ${i + 1} · ${esc(fmtDay(d))}</option>`).join("")}
+                            </select></div>`);
+                    li.draggable = true;
+                    li.title = "Drag onto a day of My plan";
+                    li.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ place: slim(p) })));
+                    li.querySelector("select").addEventListener("change", (e) => {
+                        if (e.target.value) addToPlan(f.request, e.target.value, slim(p));
+                    });
+                    list.appendChild(li);
                 }
                 const box = el("div");
                 box.appendChild(list);
                 box.appendChild(el("p", "chart-note", "Places from OpenStreetMap: © OpenStreetMap contributors."));
                 return box;
+            }
+
+            // --- My plan: the traveler's own calendar of the places they like, one column per trip day.
+            // Kept in this browser (localStorage) per destination and dates; no agent or model call.
+            const planKey = (r) => `trinity-plan:${r.destination}|${r.start_date}|${r.end_date}`;
+            const placeKey = (p) => p.place_id || p.name;
+            const slim = (p) => ({ key: placeKey(p), name: p.name, type: p.type, city: p.city, country: p.country });
+            function tripDays(r) {
+                const out = [];
+                for (let d = parseDate(r.start_date); d <= parseDate(r.end_date) && out.length < 31; d.setDate(d.getDate() + 1))
+                    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+                return out;
+            }
+            function loadPlan(r) {
+                try {
+                    return JSON.parse(localStorage.getItem(planKey(r))) || {};
+                } catch {
+                    return {};
+                }
+            }
+            function savePlan(r, plan) {
+                try {
+                    localStorage.setItem(planKey(r), JSON.stringify(plan));
+                } catch {
+                    /* private mode: the plan lasts until the page is redrawn */
+                }
+                render();
+            }
+            function addToPlan(r, day, place, from = null) {
+                const plan = loadPlan(r);
+                if (from) plan[from] = (plan[from] || []).filter((x) => x.key !== place.key);
+                const list = (plan[day] ||= []);
+                if (!list.some((x) => x.key === place.key)) list.push(place);
+                savePlan(r, plan);
+            }
+            function planBlock(f) {
+                const r = f.request;
+                const days = tripDays(r);
+                const plan = loadPlan(r);
+                const weather = Object.fromEntries((f.weather?.days || []).map((d) => [d.date, d]));
+                const hols = {};
+                for (const h of f.holidays || []) (hols[h.date] ||= []).push(h.name);
+                const block = el("section", "block block-plan");
+                block.setAttribute("aria-label", "My plan");
+                block.appendChild(el("h3", "", icon("calendar") + "My plan"));
+                block.appendChild(el("p", "hint muted",
+                    "Pick the places you like: use <b>+ Add to my plan</b> under Things to do, or drag a place onto a day. Drag between days to move it. Saved in this browser."));
+                const grid = el("div", "plan-grid");
+                days.forEach((d, i) => {
+                    const w = weather[d];
+                    const [, wIcon, words] = w ? wmo(w.weather_code) : [];
+                    const col = el("div", "plan-day",
+                        `<div class="plan-date"><b>Day ${i + 1}</b> <span>${esc(fmtDay(d))}</span>` +
+                            (w ? `<span class="plan-weather">${wIcon ? icon(wIcon, esc(words)) : ""} ${deg(w.high)}</span>` : "") +
+                            `</div>` + (hols[d] ? `<div class="plan-hol">${esc(hols[d].join(", "))}</div>` : ""));
+                    const ul = el("ul");
+                    for (const p of plan[d] || []) {
+                        const query = encodeURIComponent([p.name, p.city, p.country].filter(Boolean).join(" "));
+                        const li = el("li", "plan-item",
+                            `<a href="https://www.google.com/search?q=${query}" target="_blank" rel="noopener">${esc(p.name)}</a>` +
+                                `<span class="muted">${esc(p.type || "")}</span>` +
+                                `<button type="button" class="plan-x" aria-label="Remove ${esc(p.name)} from day ${i + 1}">×</button>`);
+                        li.draggable = true;
+                        li.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", JSON.stringify({ place: p, from: d })));
+                        li.querySelector("button").addEventListener("click", () => {
+                            const now = loadPlan(r);
+                            now[d] = (now[d] || []).filter((x) => x.key !== p.key);
+                            savePlan(r, now);
+                        });
+                        ul.appendChild(li);
+                    }
+                    if (!ul.children.length) ul.appendChild(el("li", "plan-empty", "Drop a place here"));
+                    col.appendChild(ul);
+                    col.addEventListener("dragover", (e) => {
+                        e.preventDefault();
+                        col.classList.add("over");
+                    });
+                    col.addEventListener("dragleave", () => col.classList.remove("over"));
+                    col.addEventListener("drop", (e) => {
+                        e.preventDefault();
+                        try {
+                            const { place, from } = JSON.parse(e.dataTransfer.getData("text/plain"));
+                            if (place && from !== d) addToPlan(r, d, place, from);
+                        } catch {
+                            /* not one of ours */
+                        }
+                    });
+                    grid.appendChild(col);
+                });
+                block.appendChild(grid);
+                if (Object.values(plan).some((l) => l.length)) {
+                    const clear = el("button", "quiet plan-clear", "Clear my plan");
+                    clear.type = "button";
+                    clear.addEventListener("click", () => savePlan(r, {}));
+                    block.appendChild(clear);
+                }
+                return block;
             }
 
             // --- Guide: tip cards by group ---
@@ -1871,7 +2225,6 @@
             // --- The whole briefing ---
             function render() {
                 closePop();
-                while (charts.length) charts.pop().destroy();
                 const f = state.findings;
                 $("placeholder").hidden = state.running || !!f || !$("fallback").hidden;
                 $("loading").hidden = !(state.running && !f);
@@ -1905,6 +2258,7 @@
                     }
                     block.appendChild(cardsFor(topic, f));
                     box.appendChild(block);
+                    if (topic === "todo" && f.places?.places?.length) box.appendChild(planBlock(f));
                 }
                 if (!focused && sections.other) box.appendChild(el("section", "block prose", prose(sections.other)));
                 // Follow-up answers, in order, with the same page-wide footnotes
@@ -1932,6 +2286,7 @@
 
             function finish(message) {
                 $("status").textContent = message;
+                closeBoard(message === "done");
                 $("run").disabled = false;
                 state.running = false;
                 $("loading").hidden = true;
@@ -2055,6 +2410,7 @@
                 });
 
                 $("activity").replaceChildren();
+                resetBoard();
                 foldForm();
                 reset();
                 resetContext();
