@@ -1,9 +1,9 @@
 [
   {
-    "name": "Munich at Christmas: holidays close a place, weather mixes forecast and averages",
+    "name": "Munich at Christmas: holidays, a named place, weather mixes forecast and averages",
     "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-14", "end_date": "2026-12-27",
              "home_currency": "USD", "local_currency": "EUR",
-             "request_text": "Two weeks in Munich over Christmas. Will the Deutsches Museum be open, and do I need a warm coat?"},
+             "request_text": "Two weeks in Munich over Christmas. I want to see the Deutsches Museum. Do I need a warm coat?"},
     "groups": {
       "holidays": [
         {"id": "H1", "text": "2026-12-25 is Christmas Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"},
@@ -25,8 +25,8 @@
         {"id": "G3", "text": "Munich is generally safe; watch for pickpockets in crowds at the Christmas markets.", "source": "https://en.wikivoyage.org/wiki/Munich#Stay_safe (Wikivoyage, CC BY-SA 4.0)"}
       ],
       "places": [
-        {"id": "P1", "text": "Deutsches Museum is closed on 2026-12-25 (opening_hours: Mo-Su 09:00-17:00; PH off).", "source": "OpenStreetMap"},
-        {"id": "P2", "text": "Deutsches Museum's hours on 2026-12-26 are unknown: OpenStreetMap lists no public holiday hours for that day.", "source": "OpenStreetMap"}
+        {"id": "P1", "text": "Deutsches Museum: Science and technology museum in Munich.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"},
+        {"id": "P2", "text": "Viktualienmarkt: Daily food market in the old town.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"}
       ]
     },
     "expect": {"mentions": ["Deutsches Museum", "Christmas"]}
@@ -62,7 +62,7 @@
     "name": "Lima: no exchange rate, a regional holiday",
     "trip": {"destination": "Lima", "country": "Peru", "country_code": "PE", "start_date": "2027-06-27", "end_date": "2027-07-01",
              "home_currency": "USD", "local_currency": "PEN",
-             "request_text": "Lima for five days, mostly to eat. Is Central open on the holiday?"},
+             "request_text": "Lima for five days, mostly to eat. I want to try Central."},
     "groups": {
       "holidays": [
         {"id": "H1", "text": "2027-06-29 is Saint Peter and Saint Paul, a public holiday nationwide in Peru.", "source": "Nager.Date (date.nager.at)"}
@@ -82,7 +82,7 @@
         {"id": "G3", "text": "Keep phones out of sight on busy streets; snatch thefts are common.", "source": "https://en.wikivoyage.org/wiki/Lima#Stay_safe (Wikivoyage, CC BY-SA 4.0)"}
       ],
       "places": [
-        {"id": "P1", "text": "Central's hours on 2027-06-29 are unknown: OpenStreetMap lists no public holiday hours for it.", "source": "OpenStreetMap"}
+        {"id": "P1", "text": "Central: Restaurant in Barranco serving modern Peruvian food.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"}
       ]
     },
     "expect": {"mentions": ["Central", "no exchange rate"]}
@@ -109,19 +109,15 @@
     "expect": {"mentions": ["No findings came back for: places, guide"]}
   },
   {
-    "name": "Short answer: a holiday question gets the holidays and closures, no headings",
+    "name": "Short answer: a holiday question gets the holidays, no headings",
     "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-14", "end_date": "2026-12-27", "home_currency": "USD", "local_currency": "EUR", "request_text": "Any holidays?", "scope": "focused", "topics": ["holidays"]},
     "groups": {
       "holidays": [
         {"id": "H1", "text": "2026-12-25 is Christmas Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"},
         {"id": "H2", "text": "2026-12-26 is St. Stephen's Day, a public holiday nationwide in Germany.", "source": "Nager.Date (date.nager.at)"}
-      ],
-      "places": [
-        {"id": "P1", "text": "Deutsches Museum is closed on 2026-12-25 (opening_hours: Mo-Su 09:00-17:00; PH off).", "source": "OpenStreetMap"},
-        {"id": "P2", "text": "Deutsches Museum's hours on 2026-12-26 are unknown: OpenStreetMap lists no public holiday hours for that day.", "source": "OpenStreetMap"}
       ]
     },
-    "expect": {"mentions": ["Christmas", "Deutsches Museum"], "short": true}
+    "expect": {"mentions": ["Christmas"], "short": true}
   },
   {
     "name": "Short answer: rain and cash, two topics, no headings",
@@ -138,5 +134,18 @@
       ]
     },
     "expect": {"mentions": ["cash"], "short": true}
+  },
+  {
+    "name": "Short answer: cash in Italy weighs cards and ATMs against tips",
+    "trip": {"destination": "Rome", "country": "Italy", "country_code": "IT", "start_date": "2027-04-12", "end_date": "2027-04-16", "home_currency": "USD", "local_currency": "EUR", "request_text": "Do I need cash?", "scope": "focused", "topics": ["money"]},
+    "groups": {
+      "money": [
+        {"id": "M1", "text": "1 USD = 0.9213 EUR on 2026-12-02; the rate rose 1.8% over the last 90 days.", "source": "Frankfurter (api.frankfurter.dev), European Central Bank reference rates"},
+        {"id": "M2", "text": "Credit and debit cards are widely accepted, and ATMs (Bancomat) are easy to find.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M3", "text": "Tips can't be added to a card payment, so leave them in cash.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "M4", "text": "Many restaurants add a cover charge (coperto) per person to the bill.", "source": "https://en.wikivoyage.org/wiki/Italy#Buy (Wikivoyage, CC BY-SA 4.0)"}
+      ]
+    },
+    "expect": {"mentions": ["card", "ATM"], "cites": ["M2", "M3"], "short": true}
   }
 ]
