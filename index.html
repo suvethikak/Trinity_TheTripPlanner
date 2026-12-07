@@ -1090,6 +1090,35 @@
             #fallback .error {
                 color: #b91c1c;
             }
+            /* What a briefing covers, under the form: small tags */
+            .can-do {
+                list-style: none;
+                margin: 1.25rem 0 0;
+                padding: 1rem 0 0;
+                border-top: 1px dashed var(--line);
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+                gap: 0.6rem;
+            }
+            .can-do li {
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 0.6rem 0.7rem;
+                font-size: 0.8rem;
+                color: var(--muted);
+                line-height: 1.35;
+            }
+            .can-do b {
+                display: block;
+                color: inherit;
+                font-size: 0.85rem;
+                margin: 0.3rem 0 0.15rem;
+                color: var(--ink, #0f1e3a);
+            }
+            .can-do svg {
+                width: 18px;
+                height: 18px;
+            }
             .next-buttons {
                 display: flex;
                 flex-wrap: wrap;
@@ -1852,7 +1881,7 @@
                             </g>
                         </svg>
                     </span>
-                    <h1>Trinity the Trip Planner<span class="sub">Terminal T · Weather, holidays, money, and things to do for your trip</span></h1>
+                    <h1>Trinity the Trip Planner</h1>
                 </div>
                 <button id="toggle-ctx" class="link" type="button" aria-pressed="false" aria-controls="context-panel" title="Every message each agent saw">Control tower</button>
             </header>
@@ -1877,13 +1906,12 @@
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
-                            <label>What you want to do or know
-                                <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">I want to eat ramen and sushi, visit temples, and walk in gardens.</textarea>
-                            </label>
+                            <textarea id="request" rows="6" aria-label="Your message"
+                                placeholder="Your message here: name interests or places for a full briefing, or ask a specific question for a focused answer."></textarea>
                         </div>
                         <div class="pc-addr">
                             <label>Destination
-                                <input id="destination" value="Tokyo, Japan" placeholder="City or region" autocomplete="off" />
+                                <input id="destination" placeholder="City or region" autocomplete="off" />
                             </label>
                             <div class="row">
                                 <label>Start date
@@ -1899,6 +1927,13 @@
                             <button id="run" type="submit"><span data-icon="plane"></span> Check in and plan</button>
                         </div>
                     </form>
+                    <ul class="can-do" aria-label="What a briefing covers">
+                        <li><span data-icon="sun"></span><b>Weather</b>Each day's forecast, or historical averages for later dates</li>
+                        <li><span data-icon="calendar"></span><b>Holidays</b>Public and regional holidays during your trip</li>
+                        <li><span data-icon="wallet"></span><b>Money</b>Today's rate, a converter, and cash, card, and tipping tips</li>
+                        <li><span data-icon="compass"></span><b>Travel tips</b>Getting around, staying safe, and local customs</li>
+                        <li><span data-icon="pin"></span><b>Things to do and stays</b>Places for your interests, plus hotel searches for your dates</li>
+                    </ul>
                 </div>
             </section>
 
