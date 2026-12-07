@@ -2260,8 +2260,9 @@
             // Dates written out, like "May 31st"; the year only when it isn't this year
             const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
             const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
-            function sayDate(y, m, d, withYear = true) {
-                const year = withYear && Number(y) !== new Date().getFullYear() ? `, ${y}` : "";
+            // always: keep the year even in the current year (a text naming dates in two years)
+            function sayDate(y, m, d, withYear = true, always = false) {
+                const year = withYear && (always || Number(y) !== new Date().getFullYear()) ? `, ${y}` : "";
                 return `${MONTHS[m - 1]} ${ordinal(Number(d))}${year}`;
             }
             const longDay = (iso, withYear = true) => sayDate(...iso.split("-").map(Number), withYear);
@@ -2269,10 +2270,11 @@
             // The same in free text: ISO dates (2027-03-25) and "March 25, 2027" or "March 25"
             function niceDates(text) {
                 const names = MONTHS.join("|");
+                const years = new Set([...String(text ?? "").matchAll(/\b(\d{4})-\d{2}-\d{2}\b/g)].map((m) => m[1]));
                 return String(text ?? "")
-                    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => sayDate(y, Number(m), d))
+                    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => sayDate(y, Number(m), d, true, years.size > 1))
                     .replace(new RegExp(`\\b(${names}) (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?\\b`, "g"), (_, mon, d, y) =>
-                        sayDate(y || new Date().getFullYear(), MONTHS.indexOf(mon) + 1, d));
+                        sayDate(y || new Date().getFullYear(), MONTHS.indexOf(mon) + 1, d, true, years.size > 1 && !!y));
             }
 
             // --- Footnotes: one number per fact ID across the page, top to bottom ---
@@ -2414,7 +2416,10 @@
                 let days = null;
                 if (r.start_date && r.end_date) {
                     days = Math.round((parseDate(r.end_date) - parseDate(r.start_date)) / 864e5) + 1;
-                    when = `${longDay(r.start_date)} to ${longDay(r.end_date)} · ${days} day${days === 1 ? "" : "s"}`;
+                    const twoYears = r.start_date.slice(0, 4) !== r.end_date.slice(0, 4);
+                    const span = `${sayDate(...r.start_date.split("-").map(Number), true, twoYears)} to ${sayDate(...r.end_date.split("-").map(Number), true, twoYears)}`;
+                    if (days < 1) days = null; // the end is before the start: the briefing area says so
+                    when = days ? `${span} · ${days} day${days === 1 ? "" : "s"}` : `${span} · check the dates`;
                 }
                 if (r.home_currency) when += ` · ${r.home_currency}`;
                 card.appendChild(el("div", "bp-band", `<span>Boarding pass</span><b>Trinity Air</b>`));
@@ -2966,6 +2971,7 @@
 
             function reset() {
                 Object.assign(state, { findings: null, sections: null, notes: [], done: false, qa: [], asking: null, confirm: null, prompt: null });
+                $("qa").replaceChildren(); // the last trip's follow-ups
                 $("next").hidden = true;
                 $("strip").hidden = true;
                 $("notes").hidden = true;
@@ -3192,8 +3198,28 @@
                 listen("/full?" + new URLSearchParams({ run_id: runId }));
             });
 
+            // Dates the form can catch itself, before any model call: an end before the start, a start that has passed
+            function datesProblem() {
+                const start = $("start_date").value, end = $("end_date").value;
+                const now = new Date();
+                const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                if (start && start < today) return ["start_date", "The trip can't start before today."];
+                if (start && end && end < start) return ["end_date", "The trip can't end before it starts."];
+                return null;
+            }
+            for (const id of ["start_date", "end_date"]) $(id).addEventListener("input", () => {
+                $("start_date").setCustomValidity("");
+                $("end_date").setCustomValidity("");
+            });
+
             $("task").addEventListener("submit", (e) => {
                 e.preventDefault();
+                const bad = datesProblem();
+                if (bad) {
+                    $(bad[0]).setCustomValidity(bad[1]);
+                    $(bad[0]).reportValidity();
+                    return;
+                }
                 if (source) source.close();
                 const params = new URLSearchParams({
                     destination: $("destination").value.trim(),
