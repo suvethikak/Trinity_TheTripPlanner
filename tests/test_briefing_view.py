@@ -43,15 +43,15 @@ def test_packing_hint_uses_rainfall_when_the_chance_is_unknown():
 # --- Section mappings ---
 
 def test_guide_sections_map_to_card_groups():
-    assert [guide_group(s) for s in ("Get around", "Eat", "Drink", "Respect", "Stay safe", "Stay healthy")] == \
-        ["Getting around", "Eat", "Eat", "Respect", "Respect", "Respect"]
-    assert [guide_group(s) for s in ("Understand", "See", "Buy", None)] == ["Other"] * 4
+    assert [guide_group(s) for s in ("Get in", "Get around", "Stay safe", "Stay healthy", "Respect", "Connect")] == \
+        ["Arriving and getting around"] * 2 + ["Stay safe"] * 2 + ["Respect", "Connect"]
+    assert [guide_group(s) for s in ("Understand", "See", "Buy", "Eat", None)] == ["Other"] * 5
 
 
 def test_guide_groups_keep_card_order_and_skip_notes():
     facts = [Fact(id="G1", text="n", source="s", topic="note"), Fact(id="G2", text="a", source="s", topic="Stay safe"),
              Fact(id="G3", text="b", source="s", topic="Get around"), Fact(id="G4", text="c", source="s", topic="See")]
-    assert guide_groups(facts) == [{"name": "Getting around", "facts": ["G3"]}, {"name": "Respect", "facts": ["G2"]},
+    assert guide_groups(facts) == [{"name": "Arriving and getting around", "facts": ["G3"]}, {"name": "Stay safe", "facts": ["G2"]},
                                    {"name": "Other", "facts": ["G4"]}]
 
 
@@ -134,7 +134,7 @@ def test_payload_with_every_finding():
     assert (money["rate"], money["rate_date"], money["base"], money["quote"]) == (0.93, "2026-12-23", "USD", "EUR")
     assert money["trend"]["change_percent"] == 3.1 and len(money["trend"]["series"]) == 2
     assert money["local_amounts"] == [10, 50, 100]
-    assert payload["guide"] == {"groups": [{"name": "Getting around", "facts": ["G2"]}], "notes": ["G1"]}
+    assert payload["guide"] == {"groups": [{"name": "Arriving and getting around", "facts": ["G2"]}], "notes": ["G1"]}
     assert payload["places"]["places"][0]["description"] == "Art museum in Maxvorstadt"
     assert payload["places"]["places"][0]["why"] == "A well-known sight"
 

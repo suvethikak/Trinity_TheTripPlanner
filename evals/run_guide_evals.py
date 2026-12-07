@@ -3,11 +3,13 @@ Wikivoyage sections the tool returned. Calls Gemini (about 2 calls per case): as
 
     uv run python evals/run_guide_evals.py --limit 4 [--save]
 
-Checks: facts are G1, G2, ... (3 to 5, plus the note as G1 when there is one), each cites one of the section URLs the tool returned,
+Checks: facts are G1, G2, ... (3 to MAX_FACTS, plus the note as G1 when there is one), each cites one of the section URLs the tool returned,
 getting around and staying safe are covered, nothing about money (Money covers it), every number in
 a fact appears in the section it cites (a cheap check for made-up details), the right article was
 used, and a fallback to the country article is stated when one happened. The findings checked are
-what the app stores: the model's facts after finish_guide adds the tool's notes as G1."""
+what the app stores: the model's facts after finish_guide adds the tool's notes as G1. One check reads the model's own
+facts before finish_guide: none mentions violent crime (the prompt's rule; the blocklist backstop
+would hide a miss in the stored findings).
 
 import argparse
 import asyncio
@@ -25,7 +27,7 @@ from agents import Runner, set_tracing_disabled  # noqa: E402
 
 from schemas import GuideFindings, TripRequest  # noqa: E402
 import subagents.guide as guide_module  # noqa: E402
-from subagents.guide import _ABOUT_ARTICLES, MAX_FACTS, finish_guide, guide_agent  # noqa: E402
+from subagents.guide import _ABOUT_ARTICLES, MAX_FACTS, finish_guide, guide_agent, is_violent  # noqa: E402
 
 from evals.record import LAST, capture, guarded, save  # noqa: E402
 
@@ -106,7 +108,9 @@ async def run_case(case: dict) -> tuple[list[str], GuideFindings | None]:
         return ["the agent never called its tool"], result.final_output
     data = seen["result"]
     out = finish_guide(result.final_output, data)  # what the app stores: the tool's notes as G1
-    return check(case, out, data), out
+    violent = [f"the model wrote a violent-crime fact (the blocklist dropped it): {f.text}"
+               for f in result.final_output.facts if is_violent(f.text)]
+    return check(case, out, data) + violent, out
 
 
 async def main():
