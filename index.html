@@ -1877,7 +1877,7 @@
                     </div>
                     <form id="task" class="pc-grid">
                         <div class="pc-msg">
-                            <label>Your message: what you want to do, or what you want to know
+                            <label>What you want to do or know
                                 <textarea id="request" rows="6" placeholder="What you want to do, and any places you plan to visit">I want to eat ramen and sushi, visit temples, and walk in gardens.</textarea>
                             </label>
                         </div>
@@ -1920,9 +1920,8 @@
                 <ol id="activity" hidden><li class="empty">Each agent's steps appear here.</li></ol>
             </section>
 
-            <section class="box" aria-live="polite">
+            <section id="briefing-box" class="box" aria-live="polite" hidden>
                 <h2>In-flight briefing</h2>
-                <p id="placeholder" class="empty">Pick an example or fill in your trip, then press Check in and plan.</p>
                 <div id="loading" role="status" aria-label="Planning your trip" hidden></div>
                 <div id="strip" hidden></div>
                 <div id="notes" class="notes" hidden></div>
@@ -2908,7 +2907,6 @@
             function render() {
                 closePop();
                 const f = state.findings;
-                $("placeholder").hidden = state.running || !!f || !$("fallback").hidden;
                 // A briefing being written is held back whole (strip, notes, and cards) until the Writer's
                 // text arrives; a follow-up keeps the briefing and waits in its own card below
                 const holding = state.running && !state.done && !state.asking;
@@ -3070,6 +3068,7 @@
             // Stream one run's events. Cards fill in as each sub-agent finishes; the prose when the Writer is
             // done. A short answer to a focused question gets a "Full briefing" button.
             function listen(url, question = null) {
+                $("briefing-box").hidden = false; // hidden until the first trip is planned
                 state.asking = question;
                 $("more").hidden = true;
                 $("next").hidden = !question;
