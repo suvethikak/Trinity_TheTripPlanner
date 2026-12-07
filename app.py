@@ -124,7 +124,7 @@ async def guide(ctx: RunContextWrapper[TripRun], focus: str) -> str:
 
 @function_tool
 async def places(ctx: RunContextWrapper[TripRun], focus: str) -> str:
-    """Send the Places sub-agent: the traveler's places and whether each is open on each holiday.
+    """Send the Places sub-agent: things to do, from the traveler's saved posts, named places, and interests.
 
     Args:
         focus: What the traveler cares about for their places, from their request.

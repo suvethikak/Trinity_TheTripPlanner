@@ -628,10 +628,6 @@
             .tag.typical {
                 color: var(--muted);
             }
-            .tag.closed {
-                color: #b91c1c;
-                font-weight: 600;
-            }
             /* A tag with a one-line explanation on hover, focus or tap */
             .tip {
                 position: relative;
@@ -2440,7 +2436,7 @@
                 return box;
             }
 
-            // --- Holidays: a calendar of the trip, holidays marked; closures only where Places found one ---
+            // --- Holidays: a calendar of the trip, holidays marked ---
             function holidayCards(f) {
                 const box = el("div");
                 // No holidays: no calendar and no line of our own (the briefing text says so)

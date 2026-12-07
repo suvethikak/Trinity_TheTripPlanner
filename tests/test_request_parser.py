@@ -116,7 +116,7 @@ def test_fanout_turns_reads_each_lead_turn():
 
 # What each stub sub-agent returns: real, empty findings.
 EMPTY = {"weather": WeatherFindings(days=[], facts=[]), "money": MoneyFindings(rate=None, rate_date=None, facts=[]),
-         "guide": GuideFindings(facts=[]), "places": PlacesFindings(places=[], closures=[], facts=[])}
+         "guide": GuideFindings(facts=[]), "places": PlacesFindings(places=[], facts=[])}
 
 
 def stub_pipeline(monkeypatch, lead_calls, problems=(), topics=None, written=None):

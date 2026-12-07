@@ -70,11 +70,11 @@ What the briefing covers:
 - Weather: real forecast for trip days within the next 16 days, historical averages for days further out; the briefing labels which each day uses
 - Money: exchange rate from the user's home currency with its 90-day trend, plus cash, cards, and tipping from the country's Wikivoyage "Buy > Money" section (says so when the section is missing)
 - Holidays: public holidays during the trip, national or regional
-- Closures: for each place from the user's TikTok saves or the places and interests in their trip request ("the Louvre" or "museums"), open, closed, or unknown on those holidays
+- Things to do: places from the user's TikTok and Instagram saves and the places and interests in their trip request ("the Louvre" or "museums"), each with its type, a one-line description, and a Google link for hours and reviews (opening hours are not checked)
 - Destination guide: relevant Wikivoyage sections (get around, stay safe)
 - TikTok saves: the user's favorited TikToks that match this destination, turned into named places
 
-Why it is interesting: people save travel TikToks but never connect them to an actual trip. The agent turns saves into a checked list of places, cross-referenced with holidays and closures.
+Why it is interesting: people save travel TikToks but never connect them to an actual trip. The agent turns saves into a list of places for this trip, next to the trip's holidays.
 
 TikTok framing: the official API does not expose saved or favorited videos (the Display API only reads a user's own posted videos; the Research API is academic only), so users upload their TikTok data export instead.
 
@@ -89,7 +89,7 @@ TikTok framing: the official API does not expose saved or favorited videos (the 
 | OpenAI Agents SDK | Agent framework, starting from the class's wikipedia-deep-research example (Lead, parallel researchers, Writer, run context, live context panel): defines the agents, their tools, hooks, and run context, and runs Gemini through LiteLLM |
 | Cloud Run | Hosting, with continuous deployment from GitHub |
 
-Weather, currency, holidays, and closure checks come from the APIs and plain Python, not the LLM.
+Weather, currency, holidays, and place lookups come from the APIs and plain Python, not the LLM.
 
 ## Data sources
 
@@ -101,13 +101,13 @@ All free, none needs an API key. The UI must credit Open-Meteo, Wikivoyage, and 
 | [Frankfurter](https://frankfurter.dev/) | Exchange rates, current and historical | No key; rates update daily |
 | [Nager.Date](https://github.com/nager/Nager.Date) | Public holidays by country, with regional flags | Use API v4; a third-party package reports v3 ends 2027-01-31 (confirm on Nager.Date's site) |
 | Wikivoyage (MediaWiki API) | Destination guide text | CC BY-SA 4.0, attribution required |
-| OpenStreetMap via Overpass API | Place lookup and opening\_hours | "PH off" = closed on public holidays; check Overpass usage limits before building |
+| OpenStreetMap via Overpass API | Place lookup by name or tag near the destination | Opening hours are not used; check Overpass usage limits before building |
 | TikTok data export (user upload) | Favorited videos, link and date only | In app: Settings and privacy > Account > Download your data > JSON; takes up to a few days |
 | [TikTok oEmbed](https://developers.tiktok.com/doc/embed-videos) | Caption (title) and creator for each favorited link | Public, no login; cache results; test from Cloud Run early |
 
 ## How it works
 
-&#91;embedded content: agent flow · Lead, 4 sub-agents, closure check, Writer\]
+&#91;embedded content: agent flow · Lead, 4 sub-agents, Writer\]
 
 Inputs: destination, start date, end date, home currency, an optional TikTok export file, and a free-text trip request naming specific places or general interests ("the Louvre, good bakeries" or "museums").
 
@@ -115,25 +115,19 @@ Inputs: destination, start date, end date, home currency, an optional TikTok exp
 2. Pick the weather mode: forecast for trip days within the next 16 days, historical averages for later days.
 3. Fetch holidays in code, then run the Weather, Money, Guide, and Places sub-agents in parallel (a focused question, like "Any holidays?", sends only the ones it needs).
 4. TikTok: keep favorites only, fetch captions through oEmbed, extract places with the LLM, keep saves that match the destination.
-5. Closure check: look up each place's OSM opening\_hours for each trip holiday.
+5. Places: look up each place in OpenStreetMap (type, description, Google link); opening hours are not checked.
 6. The Writer turns the findings into the structured briefing (fact-ID check, one retry), shown in the web UI. A focused question gets a short cited answer, with a "Full briefing" button that runs the remaining sub-agents and reuses the findings already in hand.
 
 **Agents**:
 
 - Lead: parses the free-text trip request into structured fields (destination, dates, home currency, specific places), then sends the sub-agents the request needs out in one turn so they run in parallel (all four for a general request)
 - Code fetches holidays before the fan-out, since the Places sub-agent and the Writer both need them
-- Sub-agents, each in a fresh context with only its own tools: Weather, Money, Guide (Wikivoyage sections), and Places (specific places from the request plus TikTok saves, with the closure check)
+- Sub-agents, each in a fresh context with only its own tools: Weather, Money, Guide (Wikivoyage sections), and Places (specific places and interests from the request plus TikTok and Instagram saves)
 - Writer: sees only the request and the sub-agents' findings, never the raw tools; code computes the facts, the Writer cites them by fact ID, and code checks the briefing, with one retry if a check fails
 
-| opening\_hours says | Status in the briefing |
-| --- | --- |
-| PH off | Closed |
-| Holiday hours listed | Open, with those hours |
-| No holiday info | Unknown, flagged |
+The closure check (OSM opening\_hours on each trip holiday) was dropped. Places now gives each place's type and a Google link, and nothing in the briefing says a place is open or closed.
 
-Caveats: a place marked "PH off" may still open on minor holidays, and regional holidays only apply where the place is.
-
-**Stretch goal: interests.** If time allows, the request can also name general interests ("museums", "good bakeries"). The Guide sub-agent reads the Wikivoyage listings under See, Do, and Eat (each usually has a name and often hours), picks the ones that match the interest, and hands them to the Places sub-agent for the closure check. Measure how often the picks actually fit the interest; check a few articles' listing format before building.
+**Stretch goal: interests.** If time allows, the request can also name general interests ("museums", "good bakeries"). The Guide sub-agent reads the Wikivoyage listings under See, Do, and Eat (each usually has a name and often hours), picks the ones that match the interest, and hands them to the Places sub-agent. Measure how often the picks actually fit the interest; check a few articles' listing format before building.
 
 ## Concept candidates
 
@@ -145,7 +139,7 @@ Suggested core four: parallel fan-out, structured output, dynamic instructions, 
 | Structured output | Tools and Harnesses | Briefing schema; place extraction from captions |
 | Dynamic instructions | Tools and Harnesses | Forecast vs. historical mode changes the prompt and data; the question's scope changes which sub-agents the Lead calls and whether the Writer writes a short answer or a full briefing |
 | Offline eval suite | Evaluation | Deterministic checks against API ground truth |
-| Guardrails | Tools and Harnesses | Strip private data from the export; flag unknown closures instead of guessing; code checks the Writer's cited facts, with one retry |
+| Guardrails | Tools and Harnesses | Strip private data from the export; never state facts the tools did not return; code checks the Writer's cited facts, with one retry |
 | Named entity matching | Text2SQL | Caption text to real places to OSM entries |
 
 ## Evaluation ideas
@@ -157,7 +151,6 @@ Offline eval suite (deterministic checks):
 - Correct holidays for a set of (country, date range) cases, compared with Nager.Date
 - Correct currency for each destination
 - Weather mode correct: trips starting within 16 days use forecast, later trips use historical
-- Closure status correct for hand-checked places with known opening\_hours
 - Private export fields never appear in stored data or logs
 
 TikTok extraction:
@@ -173,19 +166,17 @@ These feed the DESIGN.md Risks section once we see how they turn out.
 
 - Vague TikTok captions ("you HAVE to try this") produce no place; measure the hit rate
 - oEmbed may be rate-limited or blocked from Cloud Run
-- Missing or ambiguous opening\_hours data makes many closures "unknown"
-- "PH off" does not separate major from minor holidays
 - Forecast days 8 to 16 are less reliable than the first week
 - A caption's place name may match the wrong OSM entry (same name in another city)
 
 ## Work split
 
-Person A owns the Lead agent, the trip data sub-agents, and the Writer (adapted from Person A's MLB project), Person B owns places, TikTok, and the closure check, and the web UI and docs are shared. Agree first on the data shapes passed between parts (places, holidays, findings) so each side can build against them. Fill in names and edit the owner column as you go.
+Person A owns the Lead agent, the trip data sub-agents, and the Writer (adapted from Person A's MLB project), Person B owns places and TikTok, and the web UI and docs are shared. Agree first on the data shapes passed between parts (places, holidays, findings) so each side can build against them. Fill in names and edit the owner column as you go.
 
 | Area | Owner | Work |
 | --- | --- | --- |
 | Trip data and Writer | Person A | Destination resolution (coordinates, country, currency); Lead agent (parses the request, fans out to sub-agents, hands findings to the Writer); Weather and Money sub-agents (per-day forecast vs. historical switch, currency); holidays (Nager.Date v4, regional handling); Guide sub-agent (Wikivoyage section lookup; stretch: listings for interests); Writer with fact-ID citations, a code check, and one retry, adapted from the MLB project; eval cases for these and the Writer check |
-| Places, TikTok, and closures | Person B | Export parser (favorites only, discard the rest); oEmbed caption fetch with caching; LLM place extraction (structured output); Places sub-agent (specific places from the request plus TikTok saves); Overpass lookup and closure check (closed, open, unknown); fake sample export plus a "try the sample" button for graders; eval cases for extraction and closures; repo setup and CLAUDE.md; Cloud Run continuous deployment |
+| Places and TikTok | Person B | Export parser (favorites only, discard the rest); oEmbed caption fetch with caching; LLM place extraction (structured output); Places sub-agent (specific places from the request plus TikTok saves); Overpass lookup; fake sample export plus a "try the sample" button for graders; eval cases for extraction and places; repo setup and CLAUDE.md; Cloud Run continuous deployment |
 | Shared | Both | agreed data shapes passed between parts; web UI; README and submission.json; DESIGN.md (each writes agreed sections by hand); presentation and demo |
 
 ## How we work in parallel
@@ -205,7 +196,7 @@ Deploy early, build the two feature areas in parallel, and leave room at the end
 1. Setup
    - [X] (Person A) Start a local git repo and commit the unmodified wikipedia-deep-research example first 
    - [X] (Person A) Scaffolding commit: remove the Wikimedia Enterprise code, draft schemas.py, rewire the Lead to four stub sub-agents and a stub holidays fetch, swap in the trip form, and test locally on fake data
-   - [ ] (Both) Agree on schemas.py: parsed request, places, holidays, closure statuses, sub-agent findings
+   - [ ] (Both) Agree on schemas.py: parsed request, places, holidays, sub-agent findings
    - [X] (Person A) Add CLAUDE.md before running the scaffolding prompt; it is committed after the unmodified example, so both of us get it
    - [ ] (Person B) Request your TikTok data export
    - [ ] (Both) Start DESIGN.md 
@@ -216,7 +207,7 @@ Deploy early, build the two feature areas in parallel, and leave room at the end
    - [ ] (Person A) Lead agent: parse the trip request into structured fields and fan out to sub-agents
    - [X] (Person A) Weather, Money, and Guide sub-agents, plus the holidays fetch
    - [ ] (Person B) TikTok pipeline and Places sub-agent
-   - [ ] (Person B) OpenStreetMap lookup and closure check
+   - [ ] (Person B) OpenStreetMap lookup
    - [ ] (Both) Tests and a few eval cases for each part you own
 4. Connect and write
    - [ ] (Person A) Writer: fact-ID citations, code check, one retry
@@ -228,7 +219,7 @@ Deploy early, build the two feature areas in parallel, and leave room at the end
    - [ ] (Both) Run the offline eval suite for your parts; record results and failures for DESIGN.md
    - [ ] (Person B) Measure the TikTok extraction hit rate
    - [ ] (Person A) Estimate token cost per task
-   - [ ] (Both) Log simple metrics per run (latency, share of saves matched to a place, share of closures unknown) for the DESIGN.md Metrics section
+   - [ ] (Both) Log simple metrics per run (latency, share of saves matched to a place) for the DESIGN.md Metrics section
 7. Polish and docs (Both)
    - [ ] README: deployed link, three grader tasks, concept-to-file list
    - [ ] submission.json with deploy\_url and both authors
@@ -244,7 +235,7 @@ Three tasks for the README, each with exact steps and what the grader should see
 1. Trip starting within 16 days: briefing uses the real forecast, lists holidays, and shows the exchange rate.
 2. Trip more than 16 days away: briefing uses historical averages and says so.
 3. Ask a short question ("Any holidays?"): a short cited answer appears; click "Full briefing" and the other sub-agents run in parallel for the full briefing.
-4. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places with open, closed, or unknown status on holidays.
+4. Click "try the sample export" (no TikTok account needed) for a destination: briefing lists matched saved places under "Things to do", each with its post link.
 
 ## Claude Code setup
 
@@ -292,12 +283,12 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 - Frankfurter (api.frankfurter.dev): exchange rates.
 - Nager.Date API v4: public holidays (handle regional holidays).
 - Wikivoyage MediaWiki API: guide text and the country's "Buy > Money" section for the Money sub-agent, fixed sections looked up by heading (no semantic RAG). Attribution required (CC BY-SA 4.0).
-- OpenStreetMap Overpass API: places and opening_hours. "PH off" = closed on public holidays; missing PH info = unknown, never guess.
+- OpenStreetMap Overpass API: places by name or tag. No opening hours or holiday checks.
 - TikTok oEmbed (https://www.tiktok.com/oembed?url=...): caption and author for favorited links. Cache results.
 
 ## Agents
 - Lead (Person A): parses the trip request, fans out to sub-agents in one parallel turn.
-- Sub-agents: Weather, Money, Guide (Person A); Places with TikTok saves and the closure check (Person B).
+- Sub-agents: Weather, Money, Guide (Person A); Places with TikTok saves (Person B).
 - Writer (Person A): sees only findings, cites facts by ID; code checks the result with one retry.
 - Holidays are fetched in code before the fan-out.
 - Base: the class's wikipedia-deep-research example; the first commit is the unmodified example.
@@ -305,7 +296,7 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 
 ## Ownership
 - Person A: Lead, Weather, Money, Guide, holidays, Writer.
-- Person B: repo and Cloud Run deploy, TikTok export parser, oEmbed, place extraction, Places sub-agent, OSM lookup, closure check.
+- Person B: repo and Cloud Run deploy, TikTok export parser, oEmbed, place extraction, Places sub-agent, OSM lookup.
 - Shared: data shapes between parts, web UI, README, evals, DESIGN.md (written by hand).
 ```
 
@@ -317,7 +308,7 @@ I'm starting our final project from the class example wikipedia-deep-research (i
 1. If this folder isn't a git repo yet, run git init and commit the unmodified example first (leave CLAUDE.md out of that commit), with the message "Class example: wikipedia-deep-research (unmodified)". Make the changes below as a second commit.
 2. Remove the Wikimedia Enterprise code (wikipedia.py, the login, python-dotenv) and .env.example. Our data sources need no keys; Gemini uses my gcloud login.
 3. Rename the project (pyproject.toml, page title). Leave README.md blank.
-4. Add schemas.py with Pydantic models for: the parsed trip request (destination, start date, end date, home currency, specific places), a holiday (date, name, national or regional, regions), a place (name, city, country, type, source: request or TikTok), a closure status per place and holiday (closed, open with hours, unknown), and each sub-agent's findings. Show me the draft before using it.
+4. Add schemas.py with Pydantic models for: the parsed trip request (destination, start date, end date, home currency, specific places), a holiday (date, name, national or regional, regions), a place (name, city, country, type, source: request or TikTok), and each sub-agent's findings. Show me the draft before using it.
 5. Replace the Research dataclass with a TripRun run-context dataclass holding the parsed request, holidays, and each sub-agent's findings.
 6. Rewire the Lead: replace the research tool and the gap loop with four tools, one per sub-agent (Weather, Money, Guide, Places), each called once in the same turn. Keep the cap and the context panel.
 7. Make each sub-agent a stub in its own file under agents/ that returns hardcoded fake data in the schemas.py shapes. Add a stub holidays fetch that returns one or two fake holidays.

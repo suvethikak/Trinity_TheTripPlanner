@@ -48,7 +48,7 @@ Saved posts and the Places sub-agent (Person B, branch `tiktok-export-portion`):
 - Center of the destination: `holidays.lookup_city` (Nominatim, cached). After one Overpass failure, a run's lookups go straight to Nominatim (`Lookups.overpass`); if both fail, later lookups are skipped (`Lookups.error`) and saved places are still kept with their links. Saved places looked up per trip: at most 3 per post, 10 in all, most recent posts first (`_pick_saved`).
 
 
-Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places (things to do, OpenStreetMap) is on branch `tiktok-export-portion`. The Writer eval cases (evals/writer_cases.json) still use the old closure facts and need updating.
+Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lead, and the Writer (fact-ID check with one retry) are built, with unit tests in tests/ and eval runners in evals/. Places (things to do, OpenStreetMap) is on branch `tiktok-export-portion`. Places does not check opening hours or closures (that check was removed), so no text may say a place is open or closed. The Writer eval cases (evals/writer_cases.json) still have P facts from the removed check and need updating.
 
 ## Assignment requirements to respect
 - At least 4 class concepts from at least 2 concept groups; each named concept must be really used.
