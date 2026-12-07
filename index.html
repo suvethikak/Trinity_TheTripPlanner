@@ -1089,7 +1089,8 @@
             .qa-card .prose {
                 margin-bottom: 0;
             }
-            .qa-card .error {
+            .qa-card .error,
+            #fallback .error {
                 color: #b91c1c;
             }
             .next-buttons {
@@ -2919,6 +2920,12 @@
                 source.close();
             }
 
+            // A failed run says so in the briefing area, not only in the hidden flight log
+            function showFailure(message) {
+                $("fallback").innerHTML = `<p class="error">This trip could not be planned: ${esc(message)}</p>`;
+                $("fallback").hidden = false;
+            }
+
             // Stream one run's events. Cards fill in as each sub-agent finishes; the prose when the Writer is
             // done. A short answer to a focused question gets a "Full briefing" button.
             function listen(url, question = null) {
@@ -2987,6 +2994,7 @@
                             return;
                         }
                         state.done = true;
+                        showFailure(event.message);
                         render();
                         finish("failed");
                     }
@@ -2994,6 +3002,7 @@
                 source.onerror = () => {
                     addActivity("", "Lost the connection to the server.", "error");
                     if (state.asking) state.qa.push({ question: state.asking, error: "Lost the connection to the server." });
+                    else showFailure("Lost the connection to the server.");
                     finish("failed");
                     render();
                 };
