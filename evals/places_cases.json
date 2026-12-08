@@ -1,0 +1,46 @@
+[
+  {
+    "name": "Kyoto: named places, one described instead of named",
+    "trip": {"destination": "Kyoto", "country": "Japan", "country_code": "JP", "home_currency": "USD", "local_currency": "JPY",
+             "places": ["that famous fox shrine", "the Golden Pavilion"]},
+    "expect": {"place_names": ["Fushimi Inari", "Kinkaku|Golden Pavilion"], "found": ["Fushimi Inari", "Kinkaku|Golden Pavilion|Rokuon"]}
+  },
+  {
+    "name": "Tokyo: interests map to categories (ramen is a cuisine)",
+    "trip": {"destination": "Tokyo", "country": "Japan", "country_code": "JP", "home_currency": "USD", "local_currency": "JPY",
+             "interests": ["ramen", "temples"]},
+    "expect": {"interests": {"ramen": {"categories": ["restaurant", "fast_food"], "cuisine": "ramen"},
+                             "temples": {"categories": ["temple", "place_of_worship"]}}}
+  },
+  {
+    "name": "Paris: nothing named, so top sights",
+    "trip": {"destination": "Paris", "country": "France", "country_code": "FR", "home_currency": "USD", "local_currency": "EUR"},
+    "expect": {"top_sights": true}
+  },
+  {
+    "name": "Berlin: an interest no category fits may be skipped",
+    "trip": {"destination": "Berlin", "country": "Germany", "country_code": "DE", "home_currency": "USD", "local_currency": "EUR",
+             "interests": ["bakeries", "nightlife"]},
+    "expect": {"interests": {"bakeries": {"categories": ["bakery"]},
+                             "nightlife": {"categories": [null, "bar", "pub"]}}}
+  },
+  {
+    "name": "Chicago: 2 guests want a washer and dryer, so apartments first",
+    "trip": {"destination": "Chicago", "country": "United States", "country_code": "US", "home_currency": "USD", "local_currency": "USD",
+             "interests": ["museums"], "guests": 2, "stay_budget": 1500, "stay_needs": ["washer", "dryer"]},
+    "expect": {"interests": {"museums": {"categories": ["museum"]}}}
+  },
+  {
+    "name": "Mexico City: made-up saved posts; only the ones about Mexico City count",
+    "trip": {"destination": "Mexico City", "country": "Mexico", "country_code": "MX", "home_currency": "USD", "local_currency": "MXN"},
+    "saves": [
+      {"platform": "instagram", "post_id": "EVALmx1", "link": "https://www.instagram.com/p/EVALmx1/", "saved_at": "2026-10-02T12:00:00",
+       "caption": "Spent the whole afternoon at Museo Frida Kahlo in Coyoacán 💙 #mexicocity #cdmx"},
+      {"platform": "tiktok", "post_id": "9000000000000000001", "link": "https://www.tiktokv.com/share/video/9000000000000000001/", "saved_at": "2026-09-14T12:00:00",
+       "caption": "Climbing the Castillo de Chapultepec for the best view in Mexico City #travel"},
+      {"platform": "instagram", "post_id": "EVALrm1", "link": "https://www.instagram.com/p/EVALrm1/", "saved_at": "2026-11-01T12:00:00",
+       "caption": "Sunset at the Trevi Fountain, Rome never misses #rome"}
+    ],
+    "expect": {"top_sights": true, "saved": ["Frida Kahlo", "Chapultepec"], "not_saved": ["Trevi"]}
+  }
+]

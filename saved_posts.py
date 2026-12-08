@@ -23,10 +23,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 TIKTOK_ID = re.compile(r"/video/(\d+)")
 INSTAGRAM_ID = re.compile(r"instagram\.com/(?:[^/]+/)?(?:p|reel|tv)/([\w-]+)")
+INSTAGRAM_KIND = re.compile(r"^https://(?:www\.)?instagram\.com/(?:[^/]+/)?(p|reel|tv)/([\w-]+)/?$")
+POST_ID = re.compile(r"^[\w-]{1,64}$")  # TikTok ids are digits, Instagram shortcodes letters, digits, - and _
+MAX_CAPTION = 1000  # characters of a caption kept: enough for every place it names
 MAX_MATCHING = 40  # saved posts that mention the destination, most recent first, sent to extraction
 
 
@@ -36,6 +39,23 @@ class SavedPost(BaseModel):
     link: str
     saved_at: datetime | None = None
     caption: str | None = None
+
+    @model_validator(mode="after")
+    def _safe(self):
+        """Guardrail: the link is always rebuilt from the post id on the platform's own site, so an
+        export (or a doctored saves.json) can't put another site, a javascript: link, or the post
+        owner's username on the page. Long captions are cut."""
+        if not POST_ID.match(self.post_id):
+            raise ValueError("not a TikTok or Instagram post id")
+        if self.platform == "tiktok":
+            self.link = tiktok_link(self.post_id)
+        else:
+            m = INSTAGRAM_KIND.search(self.link or "")
+            kind = m.group(1) if m and m.group(2) == self.post_id else "p"
+            self.link = f"https://www.instagram.com/{kind}/{self.post_id}/"
+        if self.caption and len(self.caption) > MAX_CAPTION:
+            self.caption = self.caption[:MAX_CAPTION]
+        return self
 
 
 def tiktok_link(post_id: str) -> str:
@@ -139,7 +159,7 @@ def parse_myfavett(folder: str | Path) -> list[SavedPost]:
     texts = _load_db(appdata / "db_texts.js") if (appdata / "db_texts.js").exists() else {}
     posts = [
         SavedPost(platform="tiktok", post_id=vid, link=tiktok_link(vid), caption=(texts.get(vid) or "").strip() or None)
-        for vid in dict.fromkeys(ids)
+        for vid in dict.fromkeys(ids) if isinstance(vid, str) and POST_ID.match(vid)
     ]
     del texts
     return posts

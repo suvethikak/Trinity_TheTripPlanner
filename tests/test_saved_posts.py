@@ -87,7 +87,8 @@ class MyFaveTTTest(unittest.TestCase):
         archive = [SavedPost(platform="tiktok", post_id="1", link="a1", caption="cap1"),
                    SavedPost(platform="tiktok", post_id="3", link="a3", caption="cap3")]
         merged = merge_tiktok(official, archive)
-        self.assertEqual([(p.post_id, p.link, p.caption) for p in merged], [("1", "l1", "cap1"), ("2", "l2", None), ("3", "a3", "cap3")])
+        self.assertEqual([(p.post_id, p.caption) for p in merged], [("1", "cap1"), ("2", None), ("3", "cap3")])
+        self.assertEqual(merged[0].link, "https://www.tiktokv.com/share/video/1/")  # links are rebuilt from the id
         self.assertEqual(merged[0].saved_at, datetime(2025, 1, 1))
 
 
@@ -153,3 +154,24 @@ class LoadAndMatchTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SavedPostGuardrailTest(unittest.TestCase):
+    """An export can't put another site, a script link, or the owner's username on the page."""
+
+    def test_links_are_rebuilt_from_the_id(self):
+        cases = [
+            ("tiktok", "123", "javascript:alert(1)", "https://www.tiktokv.com/share/video/123/"),
+            ("tiktok", "123", "https://www.tiktok.com/@someone/video/123", "https://www.tiktokv.com/share/video/123/"),
+            ("instagram", "ABC", "https://evil.example/p/ABC/", "https://www.instagram.com/p/ABC/"),
+            ("instagram", "ABC", "https://www.instagram.com/someone/reel/ABC/", "https://www.instagram.com/reel/ABC/"),
+            ("instagram", "ABC", "https://www.instagram.com/reel/XYZ/", "https://www.instagram.com/p/ABC/"),
+        ]
+        for platform, post_id, link, expected in cases:
+            with self.subTest(link=link):
+                self.assertEqual(SavedPost(platform=platform, post_id=post_id, link=link).link, expected)
+
+    def test_bad_ids_and_long_captions(self):
+        with self.assertRaises(ValueError):
+            SavedPost(platform="instagram", post_id="../x\"<script>", link="")
+        self.assertEqual(len(SavedPost(platform="tiktok", post_id="1", link="", caption="a" * 5000).caption), 1000)
