@@ -63,7 +63,7 @@ Expected result:
 
 ## Class concepts
 
-| Concept | Group | Where it lives |
+| Concept | Group | Application |
 |---|---|---|
 | Parallel fan-out | Multi-Agent | `app.py`: the Lead agent calls the Weather, Money, Guide, and Places sub-agents as tools in one turn (`send`, `wanted`, `MAX_SUBAGENTS`); `send_all` runs any skipped ones with `asyncio.gather`. Sub-agents are in `subagents/`. |
 | Structured output | Tools and Harnesses | `request_parser.py` (`ParsedRequest`), `subagents/weather.py` (`WeatherAnswer`), `subagents/money.py` (`MoneyAnswer`), `subagents/guide.py` (`GuideFindings`), and `place_extraction.py` (`CaptionPlaces`); shapes in `schemas.py`. |
