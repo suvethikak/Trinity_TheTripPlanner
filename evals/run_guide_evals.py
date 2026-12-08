@@ -9,7 +9,7 @@ a fact appears in the section it cites (a cheap check for made-up details), the 
 used, and a fallback to the country article is stated when one happened. The findings checked are
 what the app stores: the model's facts after finish_guide adds the tool's notes as G1. One check reads the model's own
 facts before finish_guide: none mentions violent crime (the prompt's rule; the blocklist backstop
-would hide a miss in the stored findings).
+would hide a miss in the stored findings)."""
 
 import argparse
 import asyncio

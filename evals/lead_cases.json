@@ -1,8 +1,8 @@
 [
   {
-    "name": "Focused: holidays only sends Places",
-    "trip": {"destination": "Munich", "country": "Germany", "country_code": "DE", "start_date": "2026-12-22", "end_date": "2026-12-27", "home_currency": "USD", "local_currency": "EUR", "request_text": "Any holidays?", "scope": "focused", "topics": ["holidays"]},
-    "holidays": [{"date": "2026-12-25", "name": "Christmas Day", "scope": "national"}, {"date": "2026-12-26", "name": "St. Stephen's Day", "scope": "national"}]
+    "name": "Focused: a things-to-do question sends Guide and Places",
+    "trip": {"destination": "Rome", "country": "Italy", "country_code": "IT", "start_date": "2026-12-22", "end_date": "2027-01-04", "home_currency": "USD", "local_currency": "EUR", "request_text": "What is there to do?", "scope": "focused", "topics": ["guide"]},
+    "holidays": []
   },
   {
     "name": "Focused: rain and cash send Weather and Money in one turn",

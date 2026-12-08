@@ -5,7 +5,8 @@ model calls, usually 2 (the tool calls, then DONE).
     uv run python evals/run_lead_evals.py --limit 4 [--save]
 
 Checks: the Lead calls exactly the sub-agents the request's topics need (all four for a full
-briefing, Places for a holidays question), each once, all in its first turn, and no other tool."""
+briefing, Guide and Places for a things-to-do question; a holidays-only
+question needs none, so the app skips the Lead and it has no case here), each once, all in its first turn, and no other tool."""
 
 import argparse
 import asyncio
