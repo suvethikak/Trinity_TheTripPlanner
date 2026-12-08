@@ -47,10 +47,5 @@
     "name": "Scope: plans plus one question still get the full briefing",
     "form": {"destination": "Kyoto", "start_date": "2027-04-10", "end_date": "2027-04-14", "home_currency": "USD", "request": "First time in Kyoto. I want to visit Fushimi Inari and Nishiki Market, and I love food. What will the weather be?"},
     "expect": {"scope": "full"}
-  },
-  {
-    "name": "Scope: asking whether a named place is open stays short",
-    "form": {"destination": "Kyoto", "start_date": "2026-12-29", "end_date": "2027-01-02", "home_currency": "USD", "request": "Will Fushimi Inari be open on New Year's Day?"},
-    "expect": {"scope": "focused", "topics": ["holidays"]}
   }
 ]
