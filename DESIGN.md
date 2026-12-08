@@ -1,5 +1,4 @@
 
-Evaluation: How you show the agent delivers on the user story. Describe how you would source example tests and judge the behavior of the agent (creating the actual eval dataset and evals is optional).
 Token cost: Include an estimate of how much the agent costs to run per-task.
 Metrics: If you were to scale this up to many users, what would you track?
 Risks: What you were least sure would work, and how it turned out.
@@ -7,7 +6,7 @@ Risks: What you were least sure would work, and how it turned out.
 ## User Story 
 
 As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary. Another big aspect of planning trip is finding accomodation and this agent also uses things you mention in the user prompt to find accommodations. 
--   NEED TO MAKE THIS MORE SPECIFIC
+
 
 ## Design 
 ### Model Set up 
@@ -32,22 +31,32 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 ** put diagram here once finished** 
 
 ## Evaluation 
-The eval suites for this project compare the outputs with known rules and/or answers. The sub-agent suites use trips we picked specifically to check the edge-cases (no conversion rate, Wikivoyage article being for a different city with the same name, etc.) of that agents job. The Lead suite uses fake sub-agents and the Writer suite uses set findings instead of API results. 
+The eval suites for this project compare the outputs with known rules and/or answers in code. The sub-agent suites use trips we picked specifically to check the edge-cases (no conversion rate, Wikivoyage article being for a different city with the same name, etc.) of that agents job. The Lead suite uses fake sub-agents and the Writer suite uses set findings instead of API results. The end-to-end suite is how we check that the agent delivers on user story by running example trips as the user would. 
   
-| Suite | Checks |
-|---|---|
-| Parser | dates and city match prompt or stopped and asked when missing, home currency, focused or full briefing |
-| Holidays | names, dates, regional vs. national, fact IDs |
-| Lead | correct sub-agents called once in first response |
-| Weather | forecasts vs. historical for each day, every number is in the Open-Meteo data |
-| Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted |
-| Guide | used article for the correct city, or country with a note |
-| Places |  |
-| Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations |
+| Suite | Checks | Pass |
+|---|---|---|
+| Parser | dates and city match prompt or stopped and asked when missing, home currency, focused or full briefing | 9/9 |
+| Holidays | names, dates, regional vs. national, fact IDs | 4/4 |
+| Lead | correct sub-agents called once in first response | 4/4 |
+| Weather | forecasts vs. historical for each day, every number is in the Open-Meteo data | 4/4 |
+| Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted | 4/4 |
+| Guide | used article for the correct city, or country with a note | 4/4 |
+| Places |  | 5/6 |
+| Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations | 7/7 |
+| end-to-end | checks that four example prompts run as expected start to finish under 5 minutes | 7/7 |
 
 ## Token Cost 
 
+- gemini-3.5-flash: $1.50 for input and $9.00 for output
+- gemini 3.5-flash-lite: $0.30 for input and $2.50 for output
+
+- Based on the end-to-end eval (3 full briefings and a focused question with a Writer retry), the agent costs about $0.09 per briefing. 
+
 ## Metrics 
+- Quality: dropped sentences rate
+- Cost and Speed: Writer retry rate, cost and time per briefing (full briefings/short answers/follow-ups)
+- External APIs: fallbacks (Places and Holidays), cache hit rates, errors
+- Usefulness: number of times users click "Full Briefing" after a question or ask follow-ups 
 
 ## Risks 
 - tiktok and insta data, api issues, work arounds
