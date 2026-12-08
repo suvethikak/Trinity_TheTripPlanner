@@ -4,7 +4,7 @@ Trinity is a trip briefing agent. You give it a destination, your trip dates, an
 
 **Deployed agent:** https://trinity-thetripplanner-git-810551183401.europe-west1.run.app
 
-## How it works
+## Steps
 
 1. A **Parser** agent turns the form and free text into a structured trip request and decides whether you asked a focused question (a short answer) or want a full briefing.
 2. **Holidays** are fetched in code (Nager.Date, with the python-holidays library for countries Nager.Date does not cover).
@@ -17,7 +17,7 @@ Trinity is a trip briefing agent. You give it a destination, your trip dates, an
 
 After a briefing you can click **Full briefing** (under a short answer) or ask a follow-up question; only the sub-agents that have not run yet are called.
 
-## Grader tasks
+## Grader Tasks
 
 Each task starts on the deployed page. Click the example chip, then **Check in and plan**. The "Agent terminal" panel shows each agent as it runs, and the "Control tower" link at the top shows every message each agent saw.
 
@@ -61,7 +61,7 @@ Expected result:
 - **Where to stay** lists lodging from OpenStreetMap and search links (Airbnb, Vrbo, Booking.com, Expedia, Google Hotels) filled in with the dates, 2 guests, and a nightly price cap from the $1,500 budget.
 - Getting around and local tips come from Wikivoyage's Rome article.
 
-## Class concepts
+## Class Concepts
 
 | Concept | Group | Application |
 |---|---|---|
@@ -71,7 +71,7 @@ Expected result:
 | Offline eval suite | Evaluation | `evals/`: one runner per suite (`run_<suite>_evals.py`) with cases in `<suite>_cases.json` and saved results in `evals/results/`. Suites: Parser, Holidays, Lead, Weather, Money, Guide, Places, Writer, and end to end. |
 | Guardrails | Tools and Harnesses | `writer.py`: code checks that every cited fact ID exists and every required fact is cited, gives one retry, then drops failing sentences. `saved_posts.py`, `place_extraction.py`, and `subagents/places.py`: saved-post captions are treated as data, private export fields are discarded, and a saved place is shown only if OpenStreetMap confirms it near the destination. |
 
-## Run locally
+## Run Locally
 
 Requires Python 3.11+, [uv](https://docs.astral.sh/uv/), and Google Cloud credentials with Vertex AI access.
 
@@ -87,6 +87,6 @@ uv run app.py
 
 **Saved posts (local only):** set `SAVES_DIR=/path/to/exports` to a folder holding a TikTok export (`user_data_tiktok.json`), a MyFaveTT archive, or Instagram's `saved_posts.json`. Places then adds saved places that mention the destination, each linked to its post. Files are read into memory at startup, and only each post's link, date, and caption are kept. The deployed app has no upload, so graders will not see saved posts.
 
-## Data sources
+## Data Sources
 
 Open-Meteo (weather), Frankfurter (exchange rates), Nager.Date and python-holidays (public holidays), Wikivoyage (guide and money text, CC BY-SA 4.0), OpenStreetMap Overpass and Nominatim (places, lodging, and regions, © OpenStreetMap contributors), and Wikidata (place descriptions). None need an API key.
