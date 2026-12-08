@@ -77,11 +77,10 @@ Requires Python 3.11+, [uv](https://docs.astral.sh/uv/), and Google Cloud creden
 
 ```bash
 gcloud auth application-default login
-DEV_MODE=1 uv run app.py          # all agents on gemini-3.5-flash-lite while developing
+uv run app.py          
 # open http://localhost:8000
 ```
 
-- Drop `DEV_MODE` to use the final models (gemini-3.5-flash for the Parser, Lead, and Writer; gemini-3.5-flash-lite for the sub-agents).
 - `VERTEXAI_PROJECT` sets the billed GCP project.
 - Tests (no network, no model calls): `uv run pytest`.
 - Evals (these call Gemini): `uv run evals/run_<suite>_evals.py`, with `--limit N`, `--match TEXT`, and `--save`.
@@ -90,4 +89,4 @@ DEV_MODE=1 uv run app.py          # all agents on gemini-3.5-flash-lite while de
 
 ## Data sources
 
-Open-Meteo (weather), Frankfurter (exchange rates), Nager.Date and python-holidays (public holidays), Wikivoyage (guide and money text, CC BY-SA 4.0), OpenStreetMap Overpass and Nominatim (places, lodging, and regions, © OpenStreetMap contributors), and Wikidata (place descriptions). None needs an API key.
+Open-Meteo (weather), Frankfurter (exchange rates), Nager.Date and python-holidays (public holidays), Wikivoyage (guide and money text, CC BY-SA 4.0), OpenStreetMap Overpass and Nominatim (places, lodging, and regions, © OpenStreetMap contributors), and Wikidata (place descriptions). None need an API key.
