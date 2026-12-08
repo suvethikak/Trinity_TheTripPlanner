@@ -17,26 +17,40 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 ### Request Flow
 
 - Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing. 
-- Holidays: uses Nager.Date to get any of the country's holidays occuring during the trip and Nominatim (from OSM) to narrow those down to ones affecting the the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
-- Lead: creates the instructions from the scope, trip dates, and holidays. It calls the relevant sub-agents as tools and saves its findings in memory in TripRun for follow ups. Lead also blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE". 
+- Holidays: uses Nager.Date to get any of the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
+- Lead: creates the instructions from the scope, trip dates, and holidays. It calls the relevant sub-agents as tools whose findings are saved in memory in TripRun for follow ups. Lead also blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE". 
 - Sub-agents: each one runs in parallel, makes one call to its tool, and returns its findings as ID'd facts.
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
   - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).  
   - Guide: uses Wikivoyage for info on getting around and other local tips (G facts). 
-  - Places: ....
- - API Cache: stores the responses from the above APIs for future prompts. 
-- Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a specific Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
+  - Places: (what is reads, returns, P facts, when it runs)
+- API Cache: stores the responses from the above APIs for future requests. 
+- Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
 
 ## Cards 
 ** put diagram here once finished** 
 
 ## Evaluation 
+- eval suites for each sub-agent that test specific trips by code and compare to the API data or an expected result
+| Suite | Checks |
+|---|---|
+| Parser | dates and city match prompt or run stopped and asked when missing, home currency, focused or full briefing |
+| Holidays | names, dates, regional or national, fact IDs |
+| Lead | correct sub-agents called once in first response |
+| Weather | forecasts vs. historical for each day, every number is in the Open-Meteo data |
+| Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted |
+| Guide | article is for the correct city, or country with a note |
+| Places |  |
+| Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations |
 
 ## Token Cost 
 
 ## Metrics 
 
-### Risks 
+## Risks 
+- tiktok and insta data, api issues, work arounds
+- had closure checks for suggested places but that wasnt updating properly so had to drop
+- 
 
 
