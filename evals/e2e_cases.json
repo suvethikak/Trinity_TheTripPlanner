@@ -1,0 +1,29 @@
+[
+  {
+    "name": "Tokyo: full briefing, forecast days, interest places",
+    "form": {"destination": "Tokyo, Japan", "dates": {"days_from_today": [7, 13]}, "home_currency": "USD",
+             "request": "I want to eat ramen and sushi, visit temples, and walk in gardens."},
+    "expect": {"scope": "full", "weather_mode": "forecast", "interest_place_km": 30}
+  },
+  {
+    "name": "Mexico City: focused on money and weather",
+    "form": {"destination": "Mexico City, Mexico", "dates": {"days_from_today": [5, 9]}, "home_currency": "USD",
+             "request": "Do I need cash, and will it rain?"},
+    "expect": {"scope": "focused", "topics": ["weather", "money"], "rate_or_missing": true}
+  },
+  {
+    "name": "Chennai: full briefing at Pongal, historical days",
+    "form": {"destination": "Chennai, India", "dates": {"next": ["01-13", "01-18"]}, "home_currency": "USD",
+             "request": "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."},
+    "expect": {"scope": "full", "weather_mode": "historical",
+               "holidays_include": [{"name": "Pongal", "regional": true}]}
+  },
+  {
+    "name": "Rome: full briefing over Christmas, stays for 2",
+    "form": {"destination": "Rome, Italy", "dates": {"next": ["12-22", "01-04"]}, "home_currency": "USD",
+             "request": "I want to see the Colosseum and the Vatican Museums, and I like bakeries and coffee shops. 2 guests, $1,500 total budget for where to stay."},
+    "expect": {"scope": "full", "weather_mode": "mixed",
+               "holidays_include": [{"name": "Christmas Day"}, {"name": "St. Stephen's Day"}],
+               "stays_for_guests": 2, "guide_article": "Rome"}
+  }
+]
