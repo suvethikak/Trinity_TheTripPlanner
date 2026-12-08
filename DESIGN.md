@@ -6,7 +6,7 @@ Risks: What you were least sure would work, and how it turned out.
 
 ## User Story 
 
-As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary.
+As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary. Another big aspect of planning trip is finding accomodation and this agent also uses things you mention in the user prompt to find accommodations. 
 -   NEED TO MAKE THIS MORE SPECIFIC
 
 ## Design 
