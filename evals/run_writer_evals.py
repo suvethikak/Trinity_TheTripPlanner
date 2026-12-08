@@ -83,7 +83,7 @@ async def run_case(case: dict) -> tuple[list[str], Briefing]:
 
 async def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--limit", type=int, default=None, help="Run at most this many cases (default: all)")
     parser.add_argument("--show", action="store_true", help="Print each briefing")
     parser.add_argument("--match", default="", help="Only cases whose name contains this text")
     parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")

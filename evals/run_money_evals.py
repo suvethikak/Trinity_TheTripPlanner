@@ -99,7 +99,7 @@ async def run_case(case: dict) -> tuple[list[str], MoneyFindings | None]:
 
 async def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--limit", type=int, default=5, help="Run at most this many cases (default 5)")
+    parser.add_argument("--limit", type=int, default=None, help="Run at most this many cases (default: all)")
     parser.add_argument("--save", action="store_true", help="Append results to evals/results/<suite>.jsonl")
     args = parser.parse_args()
     cases = json.loads((Path(__file__).parent / "money_cases.json").read_text())[: args.limit]

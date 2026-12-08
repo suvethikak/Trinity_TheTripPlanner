@@ -66,7 +66,7 @@ Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lea
 ## Cost rules (Gemini calls spend our GCP credits)
 - Unit tests never call Gemini: mock or stub the model.
 - One app run to check a change is fine. Ask me before running the eval suite or more than 3 app runs in a row, and say roughly how many model calls it will make.
-- When I ask for a live eval run, start with at most 5 cases; run the full set only when I say so.
+- When I ask for a live eval run, run the full suite (every runner runs all its cases unless given `--limit N`).
 - Final models: gemini-3.5-flash for the Parser, Lead, and Writer; gemini-3.5-flash-lite for the four sub-agents (the same split as the class example and Person A's MLB project). Set models in one place in the code.
 - A single dev switch (e.g. a DEV_MODE environment variable) puts every agent on gemini-3.5-flash-lite while developing. Don't change the final models without asking.
 - Turn the dev switch off before evals and the demo: eval results reported in DESIGN.md must come from the final models.
