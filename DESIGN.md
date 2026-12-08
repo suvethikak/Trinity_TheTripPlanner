@@ -28,7 +28,8 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 - The user's plan is saved in the browser. 
 
 ## Cards 
-** put diagram here once finished** 
+<img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
+
 
 ## Evaluation 
 The eval suites for this project compare the outputs with known rules and/or answers in code. The sub-agent suites use trips we picked specifically to check the edge-cases (no conversion rate, Wikivoyage article being for a different city with the same name, etc.) of that agents job. The Lead suite uses fake sub-agents and the Writer suite uses set findings instead of API results. The end-to-end suite is how we check that the agent delivers on user story by running example trips as the user would. 
