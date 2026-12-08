@@ -51,7 +51,9 @@ The eval suites for this project compare the outputs with known rules and/or ans
 
 ## Risks 
 - tiktok and insta data, api issues, work arounds
+- Since tik tok had restrictions on its different APIs and Instagram didn't have an API we did a work around where we went in an downloaded all of saved posts as a JSON
+- We added a guardrail to treat captions as data and the agent only mentions a saved post if openstreetmaps confirms that the location exists on its database as well
 - had closure checks for suggested places but that wasnt updating properly so had to drop
-- 
+- Since we used openstreetmaps api which is free, we get to find places but they dont include ratings so these places might not be the most popular places (if we were to scale this we would use the google maps api which you have to pay for)
 
 
