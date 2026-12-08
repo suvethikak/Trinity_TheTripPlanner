@@ -7,6 +7,7 @@ Risks: What you were least sure would work, and how it turned out.
 ### User Story 
 
 As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. 
+-   NEED TO MAKE THIS MORE SPECIFIC
 
 ### Design 
 ## Model Set up 
@@ -16,7 +17,7 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 ## Request Flow
 
 - Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing. 
-- Holidays: public_holidays.py uses Nager.Date to get any of the country's holidays occuring during the trip and Nominatim (from OSM) to narrow those down to ones affecting the the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
+- Holidays: uses Nager.Date to get any of the country's holidays occuring during the trip and Nominatim (from OSM) to narrow those down to ones affecting the the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
 - Lead: creates the instructions from the scope, trip dates, and holidays. It calls the relevant sub-agents as tools. The tool runs the sub-agent by calling send() and saves its findings in TripRun. Additionally, Lead blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE". 
 - Sub-agents: each one runs in parallel, makes one call to its tool, and returns its findings as ID'd facts.
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
