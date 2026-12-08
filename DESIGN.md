@@ -32,15 +32,16 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 ** put diagram here once finished** 
 
 ## Evaluation 
-- eval suites for each sub-agent that test specific trips by code and compare to the API data or an expected result
+The eval suites for this project compare the outputs with known rules and/or answers. The sub-agent suites use trips we picked specifically to check the edge-cases (no conversion rate, Wikivoyage article being for a different city with the same name, etc.) of that agents job. The Lead suite uses fake sub-agents and the Writer suite uses set findings instead of API results. 
+  
 | Suite | Checks |
 |---|---|
-| Parser | dates and city match prompt or run stopped and asked when missing, home currency, focused or full briefing |
-| Holidays | names, dates, regional or national, fact IDs |
+| Parser | dates and city match prompt or stopped and asked when missing, home currency, focused or full briefing |
+| Holidays | names, dates, regional vs. national, fact IDs |
 | Lead | correct sub-agents called once in first response |
 | Weather | forecasts vs. historical for each day, every number is in the Open-Meteo data |
 | Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted |
-| Guide | article is for the correct city, or country with a note |
+| Guide | used article for the correct city, or country with a note |
 | Places |  |
 | Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations |
 
