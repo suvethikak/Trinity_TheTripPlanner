@@ -26,7 +26,7 @@
       ],
       "places": [
         {"id": "P1", "text": "Deutsches Museum: Science and technology museum in Munich.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"},
-        {"id": "P2", "text": "Viktualienmarkt: Daily food market in the old town.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"}
+        {"id": "P2", "text": "Hotel Torbräu: Hotel in Altstadt-Lehel. A place to stay near the center.", "source": "OpenStreetMap contributors (ODbL), via Overpass and Nominatim"}
       ]
     },
     "expect": {"mentions": ["Deutsches Museum", "Christmas"]}
@@ -51,7 +51,7 @@
       ],
       "guide": [
         {"id": "G1", "text": "City buses reach most temples; a one-day bus pass costs 700 yen.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Get_around (Wikivoyage, CC BY-SA 4.0)"},
-        {"id": "G2", "text": "Nishiki Market is the main covered food market, busiest around midday.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Eat (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G2", "text": "From Kansai Airport, the Haruka limited express reaches Kyoto Station in about 75 minutes.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Get_in (Wikivoyage, CC BY-SA 4.0)"},
         {"id": "G3", "text": "Photographing geiko and maiko without permission is discouraged in Gion.", "source": "https://en.wikivoyage.org/wiki/Kyoto#Respect (Wikivoyage, CC BY-SA 4.0)"}
       ],
       "places": []
@@ -78,7 +78,7 @@
       ],
       "guide": [
         {"id": "G1", "text": "Use registered taxis or ride-hailing apps rather than hailing cabs on the street.", "source": "https://en.wikivoyage.org/wiki/Lima#Get_around (Wikivoyage, CC BY-SA 4.0)"},
-        {"id": "G2", "text": "Miraflores and Barranco are the main districts for restaurants.", "source": "https://en.wikivoyage.org/wiki/Lima#Eat (Wikivoyage, CC BY-SA 4.0)"},
+        {"id": "G2", "text": "Jorge Chávez International Airport is in Callao; use an official airport taxi or bus to reach Miraflores.", "source": "https://en.wikivoyage.org/wiki/Lima#Get_in (Wikivoyage, CC BY-SA 4.0)"},
         {"id": "G3", "text": "Keep phones out of sight on busy streets; snatch thefts are common.", "source": "https://en.wikivoyage.org/wiki/Lima#Stay_safe (Wikivoyage, CC BY-SA 4.0)"}
       ],
       "places": [

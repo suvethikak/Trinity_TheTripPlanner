@@ -4,7 +4,7 @@ Calls Gemini 1 or 2 times per case (2 when the first draft fails a check): ask b
     uv run python evals/run_writer_evals.py --limit 4 [--save]
 
 Checks: the Writer's draft passes the code checks within its one retry (no unknown or repeated IDs,
-every weather, holiday, and places fact, M1, and G1 used, no typed number
+every weather and holiday fact, M1, G1, and one more guide fact used, no typed number
 that its cited facts don't hold); the briefing starts with a section, not a summary; no section
 twice; no raw ID or brace in what the traveler sees; a Sources list with every cited source; and
 the case's expected words appear, the case's expected fact IDs are cited (`cites`, and `opens_with` in the first sentence). A short-answer case (a focused question) instead has no headings
