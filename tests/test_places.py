@@ -384,3 +384,12 @@ class StaysTest(MapCase):
         self.assertEqual(place_fact(hotel), "Hotel Near: hotel. A place to stay, not a thing to do.")
         self.assertTrue(osm.is_stay(osm.props_of(HOTEL_NEAR)))
         self.assertFalse(osm.is_stay(osm.props_of(MUSEUM)))
+
+
+def test_category_key_drops_stray_punctuation():
+    # A live run sent "museum`" and got "Unknown category", costing a second turn.
+    from subagents.places import category_key
+    assert category_key("museum`") == "museum"
+    assert category_key('"Museums".') == "museum"
+    assert category_key(" theme park ") == "theme_park"
+    assert category_key("musuem") == "musuem"  # a real typo still doesn't match

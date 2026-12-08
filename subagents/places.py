@@ -173,8 +173,9 @@ async def find_places(ctx: RunContextWrapper, names: list[str]) -> str:
 
 
 def category_key(category: str) -> str:
-    """The model's category as an osm.CATEGORIES key: "Museums" -> museum, "theme park" -> theme_park."""
-    category = (category or "").strip().lower().replace(" ", "_")
+    """The model's category as an osm.CATEGORIES key: "Museums" -> museum, "theme park" -> theme_park,
+    "museum`" -> museum (stray quotes, backticks, or a full stop around the name are dropped)."""
+    category = (category or "").strip().strip("`'\".,;:").strip().lower().replace(" ", "_")
     if category not in osm.CATEGORIES and category.endswith("s") and category[:-1] in osm.CATEGORIES:
         category = category[:-1]
     return category
