@@ -1,6 +1,6 @@
 # Trinity the Trip Planner
 
-Trinity is a trip briefing agent. You give it a destination, your trip dates, and what you care about (interests, places you want to see, a budget for where to stay, or just a question), and it returns a practical pre-trip briefing: the weather for each day, public holidays that fall during the trip, money tips with live exchange rates, local tips for getting around, things to do that match your interests, and places to stay. Every statement in the briefing is backed by a cited fact from a real data source, and nothing is made up.
+Trinity is a trip briefing agent. You give it a destination, your trip dates, and what you care about (interests, places you want to see, a budget for where to stay, or just a question), and it returns a practical pre-trip briefing that includes the weather for each day, public holidays that fall during the trip, money tips with exchange rates, local tips for getting around, things to do that match your interests, and places to stay. 
 
 **Deployed agent:** https://trinity-thetripplanner-git-810551183401.europe-west1.run.app
 
@@ -12,16 +12,16 @@ Trinity is a trip briefing agent. You give it a destination, your trip dates, an
    - **Weather**: Open-Meteo forecast for days within 16 days, historical averages for later days.
    - **Money**: Frankfurter exchange rates plus Wikivoyage's money section (cash, cards, tipping).
    - **Guide**: Wikivoyage tips on getting in, getting around, staying safe, and local customs.
-   - **Places**: things to do and places to stay from OpenStreetMap, matched to your interests and the places you name.
-4. A **Writer** agent writes the answer from the sub-agents' facts only and cites each one. Code checks every citation, gives the Writer one retry, and repairs anything still wrong.
+   - **Places**: things to do and places to stay from OpenStreetMap that match the interests and places you name.
+4. A **Writer** agent writes the answer from the sub-agents' facts and cites each one. Code checks every citation, gives the Writer one retry, and repairs anything still wrong.
 
 After a briefing you can click **Full briefing** (under a short answer) or ask a follow-up question; only the sub-agents that have not run yet are called.
 
 ## Grader tasks
 
-Each task starts on the deployed page. Click the example chip, then **Check in and plan**. The example chips fill in dates relative to today, so they work on any day. The "Agent terminal" panel shows each agent as it runs, and the "Control tower" link at the top shows every message each agent saw.
+Each task starts on the deployed page. Click the example chip, then **Check in and plan**. The "Agent terminal" panel shows each agent as it runs, and the "Control tower" link at the top shows every message each agent saw.
 
-### Task 1: Full briefing with interests (Tokyo, about 1 to 2 minutes)
+### Task 1: Full briefing with interests (Tokyo)
 
 Steps:
 1. Click **Tokyo: ramen, temples, and gardens** (Tokyo, Japan, 7 to 13 days from today, "I want to eat ramen and sushi, visit temples, and walk in gardens.").
@@ -35,7 +35,7 @@ Expected result:
 - Money shows the yen exchange rate, a converter, and cash, card, and tipping tips.
 - Sentences carry numbered footnotes that link to their sources.
 
-### Task 2: Short answer, then the full briefing and a follow-up (Mexico City, about 2 minutes)
+### Task 2: Short answer, then the full briefing and a follow-up (Mexico City)
 
 Steps:
 1. Click **Mexico City: cash and rain** (Mexico City, Mexico, 5 to 9 days from today, "Do I need cash, and will it rain?").
@@ -48,7 +48,7 @@ Expected result:
 - Step 3: the page becomes a full briefing. Only Guide and Places run; the weather and money findings are reused.
 - Step 4: a short answer giving $75 in Mexican pesos at the current Frankfurter rate, with no new sub-agent calls.
 
-### Task 3: Long trip over the holidays with a place to stay (Rome, about 3 minutes)
+### Task 3: Long trip over the holidays with a place to stay (Rome)
 
 Steps:
 1. Click **Rome: sights, bakeries, and a place to stay** (Rome, Italy, December 22 to January 4, "I want to see the Colosseum and the Vatican Museums, and I like bakeries and coffee shops. 2 guests, $1,500 total budget for where to stay.").
