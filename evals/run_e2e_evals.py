@@ -27,8 +27,9 @@ holidays, regional where said; a rate or a stated lack of one; a real place near
 matches an interest; places to stay for the guests; the Guide's Wikivoyage article.
 
 Each case also records its time and each agent's model calls and input, output, and reasoning tokens
-(for the token cost estimate). LiteLLM may count reasoning tokens inside output tokens too: check
-before adding them."""
+(for the token cost estimate). Output tokens already include the reasoning (thinking) tokens: LiteLLM
+adds Gemini's thoughtsTokenCount into them, and both are billed as output. The reasoning column is
+the part of output spent thinking, so don't add it on top."""
 
 import argparse
 import asyncio
@@ -397,7 +398,7 @@ def check(out: Outcome, expect: dict, truth_source: str, truth: list[Holiday] | 
 def usage_lines(usage: dict[str, dict[str, int]]) -> list[str]:
     order = ["Parser", "Lead", "Weather", "Money", "Guide", "Places", "Caption places", "Writer"]
     names = sorted(usage, key=lambda n: order.index(n) if n in order else len(order))
-    return [f"{n:<15}{u['calls']:>6}{u['input']:>10}{u['output']:>10}{u['reasoning']:>11}" for n, u in
+    return [f"{n:<15}{u['calls']:>6}{u['input']:>10}{u['output']:>10}{u['reasoning']:>12}" for n, u in
             ((n, usage[n]) for n in names)]
 
 
@@ -435,13 +436,13 @@ async def main():
             print(f"      - {f}")
         for n in notes:
             print(f"      note: {n}")
-        print(f"      {'agent':<15}{'calls':>6}{'input':>10}{'output':>10}{'reasoning':>11}")
+        print(f"      {'agent':<15}{'calls':>6}{'input':>10}{'output':>10}{'(reasoning)':>12}")
         for line in usage_lines(usage):
             print(f"      {line}")
         if args.show and out.briefing:
             print("\n" + out.briefing.markdown + "\n")
     print(f"\n{passed}/{len(cases)} passed, {calls} model calls, tokens: {totals['input']} in, "
-          f"{totals['output']} out, {totals['reasoning']} reasoning")
+          f"{totals['output']} out (of which {totals['reasoning']} reasoning)")
 
 
 if __name__ == "__main__":
