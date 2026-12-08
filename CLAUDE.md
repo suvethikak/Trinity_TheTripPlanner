@@ -58,12 +58,12 @@ Current state: holidays (Nager.Date), Weather, Money, Guide, the Parser, the Lea
 - Graders wait up to 5 minutes per task.
 
 ## Rules
-- NEVER write or edit DESIGN.md. It must be written by hand without AI.
+- NEVER write or edit DESIGN.md. 
 - Never commit secrets, API keys, .env files, or real TikTok or Instagram exports.
 - Real TikTok and Instagram exports contain private data. Only each favorite/saved post's link, date, and caption text (with hashtags) may be kept; discard everything else (owner names, other activity, media) immediately, and never log or print any of it, captions included.
 - Ask before adding new dependencies or changing project structure.
 
-## Cost rules (Gemini calls spend our GCP credits)
+## Cost rules 
 - Unit tests never call Gemini: mock or stub the model.
 - One app run to check a change is fine. Ask me before running the eval suite or more than 3 app runs in a row, and say roughly how many model calls it will make.
 - When I ask for a live eval run, run the full suite (every runner runs all its cases unless given `--limit N`).
@@ -100,4 +100,4 @@ Python, FastAPI, OpenAI Agents SDK (class starter) with Gemini via LiteLLM, Clou
 ## Ownership
 - Person A: Lead, Weather, Money, Guide, holidays, Writer.
 - Person B: repo and Cloud Run deploy, TikTok and Instagram export parsers, place extraction, Places sub-agent, OSM lookup.
-- Shared: data shapes between parts, web UI, README, evals, DESIGN.md (written by hand).
+- Shared: data shapes between parts, web UI, README, evals, DESIGN.md.
