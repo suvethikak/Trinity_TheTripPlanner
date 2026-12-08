@@ -33,7 +33,7 @@ import app  # noqa: E402
 import osm  # noqa: E402
 from saved_posts import SavedPost  # noqa: E402
 from schemas import PlacesFindings, TripRequest  # noqa: E402
-from subagents.places import places_agent  # noqa: E402
+from subagents.places import category_key, places_agent  # noqa: E402
 
 from evals.record import guarded, save  # noqa: E402
 
@@ -87,7 +87,7 @@ def check_calls(case: dict, turns: list[list[tuple[str, dict]]]) -> list[str]:
         if len(mine) > 1:
             fails.append(f"find_by_interest called {len(mine)} times for {interest!r}")
         got = mine[0]
-        if got.get("category") not in rule["categories"]:
+        if category_key(got.get("category")) not in rule["categories"]:  # as the tool reads it ("museums" -> museum)
             fails.append(f"{interest!r} mapped to {got.get('category')!r}, expected one of {[c for c in rule['categories'] if c]}")
         if "cuisine" in rule and (got.get("cuisine") or "").casefold() != rule["cuisine"]:
             fails.append(f"{interest!r} has cuisine {got.get('cuisine')!r}, expected {rule['cuisine']!r}")

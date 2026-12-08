@@ -2,7 +2,11 @@
 
 Where places come from (all looked up in OpenStreetMap, osm.py: Overpass, with Nominatim as the backup):
 - the traveler's saved TikTok and Instagram posts that mention the destination (code filters the
-  captions, one structured-output call names the places, OSM finds each by name),
+  captions, one structured-output call names the places, OSM finds each by name). Guardrail: a
+  saved post's place shows up only when OSM finds it as a real place near the destination, under
+  OSM's name. A name the map can't confirm (not found, or the map is down) is dropped and only
+  counted, so nothing else from a caption (a person, a phrase, an instruction) reaches the page,
+  the Writer, or this agent's context.
 - places the traveler named in the request,
 - one search per interest ("ramen" -> restaurants with cuisine=ramen),
 - a few well-known sights near the center, when the trip names no places and no interests,
@@ -17,8 +21,8 @@ them the agent's final output, so the model never retypes data it could get wron
 
 The destination's center comes from Nominatim (public_holidays.lookup_city, cached for the process). After
 one Overpass failure, a run's lookups go straight to Nominatim (Lookups.overpass); if both fail,
-later lookups don't try again (Lookups.error), and saved places are still kept, with their post
-links, marked as not looked up.
+later lookups don't try again (Lookups.error), and saved places, which the map can't confirm then,
+are left out and counted in one note.
 """
 
 import json
@@ -134,13 +138,12 @@ async def _describe(run) -> None:
     run.lookups.wikidata.clear()
 
 
-def _keep_unlooked(run, name: str, kind: str, post: saved_posts.SavedPost) -> None:
-    """A saved post's place the map could not look up: kept with its link (place_id None)."""
-    found = _findings(run)
-    if all(p.name.casefold() != name.casefold() for p in found.places):
-        found.places.append(Place(name=name, city=run.request.destination, country=run.request.country, type=kind,
-                                  source=post.platform, tiktok_url=post.link if post.platform == "tiktok" else None,
-                                  instagram_url=post.link if post.platform == "instagram" else None))
+def _unconfirmed(run, count: int, reason: str) -> None:
+    """Saved-post places the map could not confirm: one note with only their number, never their names."""
+    if count:
+        places = "place" if count == 1 else "places"
+        _findings(run).facts.append(Fact(id="", text=f"{count} {places} from the traveler's saved posts {reason}, so "
+                                                     f"{'it is' if count == 1 else 'they are'} left out.", source=osm.SOURCE))
 
 
 @function_tool
@@ -169,6 +172,14 @@ async def find_places(ctx: RunContextWrapper, names: list[str]) -> str:
     return json.dumps({"found": found, "not_found": missing})
 
 
+def category_key(category: str) -> str:
+    """The model's category as an osm.CATEGORIES key: "Museums" -> museum, "theme park" -> theme_park."""
+    category = (category or "").strip().lower().replace(" ", "_")
+    if category not in osm.CATEGORIES and category.endswith("s") and category[:-1] in osm.CATEGORIES:
+        category = category[:-1]
+    return category
+
+
 @function_tool
 async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str, cuisine: str | None = None) -> str:
     """Find a few places matching one of the traveler's interests near the destination's center.
@@ -179,6 +190,7 @@ async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str,
         cuisine: Only for restaurant, fast_food, or cafe: an OSM cuisine value such as "ramen", "sushi", "pizza", "coffee_shop". Leave out otherwise.
     """
     run = ctx.context
+    category = category_key(category)
     if category not in osm.CATEGORIES:
         return f"Unknown category {category!r}. Use one of: {', '.join(osm.CATEGORIES)}."
     try:
@@ -199,6 +211,8 @@ async def find_by_interest(ctx: RunContextWrapper, interest: str, category: str,
 async def find_top_sights(ctx: RunContextWrapper) -> str:
     """Find a few well-known sights near the destination's center (sights, attractions, museums, heritage sites). Only for a trip that names no places and no interests."""
     run = ctx.context
+    if run.request.places or run.request.interests:
+        return "Not needed: the trip names places or interests, and those are the things to do. Call finish when the other lookups return."
     try:
         lat, lon = await _center(run)
         found = await _lookup(run, lambda: osm.top_sights(lat, lon, run.lookups.overpass))
@@ -255,7 +269,8 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
     stats = {"saved_posts": len(saves), "with_caption": sum(1 for p in saves if p.caption), "mention_destination": len(posts)}
     if not posts:
         return json.dumps({**stats, "found": []})
-    extracted = await place_extraction.extract(posts, run.request.destination, hooks=getattr(run, "hooks", None))
+    # No hooks: the context panel would show the captions on the page.
+    extracted = await place_extraction.extract(posts, run.request.destination)
     stats["places_in_captions"] = len(extracted)
     extracted = _pick_saved(extracted, posts)
     stats["places_looked_up"] = len(extracted)
@@ -266,21 +281,20 @@ async def find_saved_places(ctx: RunContextWrapper) -> str:
     try:
         lat, lon = await _center(run)
         matches = await _lookup(run, lambda: osm.by_names(list(dict.fromkeys(names)), lat, lon, run.lookups.overpass))
-    except osm.MapError as e:  # keep the places with their links, not looked up
-        for place in extracted:
-            _keep_unlooked(run, place.name, place.type, by_id[place.post_id])
-        return json.dumps({**stats, "error": str(e), "kept": [p.name for p in extracted]}) + " Don't retry; call finish."
-    found, missing = [], []
+    except osm.MapError as e:  # unconfirmed: left out, only counted
+        run.lookups.missed = True
+        _unconfirmed(run, len(extracted), "could not be checked on the map")
+        return json.dumps({**stats, "error": str(e), "left_out": len(extracted)}) + " Don't retry; call finish."
+    found, missing = [], 0
     for place, name in zip(extracted, names):
         post = by_id[place.post_id]
-        where = f"a saved {PLATFORM_NAMES[post.platform]} post"
         props = matches.get(name)
         if props is None:
-            missing.append(place.name)
-            _findings(run).facts.append(
-                Fact(id="", text=f"{place.name}, from {where}, was not found near {run.request.destination}.", source=post.link))
+            missing += 1
             continue
-        found.append({**_add(run, props, post=post), "from": where})
+        found.append({**_add(run, props, post=post), "from": f"a saved {PLATFORM_NAMES[post.platform]} post"})
+    _unconfirmed(run, missing, f"were not found on the map near {run.request.destination}" if missing > 1
+                 else f"was not found on the map near {run.request.destination}")
     await _describe(run)
     return json.dumps({**stats, "found": found, "not_found": missing})
 
@@ -342,10 +356,12 @@ choose what to look up.
 1. Call find_saved_places once: it finds places from the traveler's saved TikTok and Instagram posts.
 2. If the trip names places, call find_places once with all of them. Give each name as it would be
    signposted: "the Louvre" -> "Louvre", "that famous fox shrine" -> "Fushimi Inari Taisha".
-3. For each interest the trip names, call find_by_interest once, with the closest category (and a
-   cuisine for food, e.g. "ramen"). "temples" -> temple, "food" -> restaurant, "nature" -> park.
-   Skip interests no category fits, like "nightlife" or "history".
-4. If the trip names no places and no interests, call find_top_sights once.
+3. For each interest the trip names, call find_by_interest once, with the closest category written
+   exactly as listed, singular (and a cuisine for food, e.g. "ramen"). "museums" -> museum,
+   "temples" -> temple, "food" -> restaurant, "nature" -> park. Skip interests no category fits,
+   like "nightlife" or "history".
+4. Only if the trip's places and interests are both empty, call find_top_sights once. A trip with
+   any interest or place never needs it.
 5. Always call find_stays once: it finds places to stay.
 Make all of these calls in the same turn.
 6. When every lookup has returned, call finish, alone.""",
