@@ -9,25 +9,25 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 - Holidays: uses Nager.Date to get any of the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. The code uses the python-holidays library if a country isn't covered by Nager.Date .
 - Lead: creates the instructions from the prompt scope, dates, and holidays. It calls the relevant sub-agents as tools whose findings are saved in memory for follow ups. Lead also blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE".
 - Sub-agents: each one runs in parallel, makes one call to its tool, and returns its findings as ID'd facts.
-- Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts).
-- Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).
-- Guide: uses Wikivoyage for info on getting around and other local tips (G facts).
-- Places: uses saves.json (in a google cloud bucket so its not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in the prompt. It prints a one line summary from Wikidata (P facts).
+  - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts).
+  - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).
+  - Guide: uses Wikivoyage for info on getting around and other local tips (G facts).
+  - Places: uses saves.json (in a google cloud bucket so its not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in the prompt. It prints a one line summary from Wikidata (P facts).
 - API Cache: stores the responses from the above APIs for future requests.
-- Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city didn't have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
+- Writer: writes the final briefing from the facts. Code checks for any missing or unknown citations and facts and for a note if the city didn't have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser.
   
 <img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
 
 ## Evaluation
-The eval suites for this project compare the outputs with known rules and/or answers in code. The sub-agent suites use trips we picked specifically to check the edge-cases (no conversion rate, Wikivoyage article being for a different city with the same name, etc.) of that agents job. The Lead suite uses fake sub-agents and the Writer suite uses pre-set findings instead of API results. The end-to-end suite runs example trips as the user would to check that the agent delivers on the user story.
+The eval suites for this project compare the outputs with expected answers and/or rules in code. The sub-agent suites use trips we picked specifically to check edge-cases (having no conversion rate, the Wikivoyage article being for a different city with the same name, etc.). The Lead suite uses fake sub-agents to check performance and the Writer suite uses pre-set findings in place of API results. The end-to-end suite runs example trips as the user would to check that the agent delivers on the user story.
 
 | Suite | Checks | Pass |
 |---|---|---|
-| Parser | dates and city match prompt or stopped and asked when missing, home currency, focused or full briefing | 9/9 |
-| Holidays | names, dates, regional vs. national, fact IDs | 4/4 |
-| Lead | correct sub-agents called once in first response | 4/4 |
-| Weather | forecasts vs. historical for each day, every number is in the Open-Meteo data | 4/4 |
+| Parser | dates and city match the prompt or it stopped and asked if missing, home currency, focused or full briefing | 9/9 |
+| Holidays | holiday names, dates, regional vs. national, fact IDs | 4/4 |
+| Lead | the correct sub-agents are called once in first response | 4/4 |
+| Weather | forecasts vs. historical choice is correct for each day, every number is in the Open-Meteo data | 4/4 |
 | Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted | 4/4 |
 | Guide | used article for the correct city, or country with a note | 4/4 |
 | Places |looks through saves and accommodations only once, defaults to top sights when no interest is specified  | 5/6 |
