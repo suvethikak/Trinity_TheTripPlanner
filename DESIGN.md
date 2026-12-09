@@ -7,7 +7,7 @@ As someone planning a trip, I want curated tips and suggestions about my destina
 ## Design 
 ### Model Set up 
 
-Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses two models: gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents. DEV_MODE=1 makes everything use flash-lite. 
+Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses two models: gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents. 
 
 ### Request Flow
 
@@ -18,7 +18,7 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
   - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).  
   - Guide: uses Wikivoyage for info on getting around and other local tips (G facts). 
-  - Places: uses saves.json (in a google cloud bucket so its not publically available) and OSM Overpass API with Nominatim as a backup and it returns places from the saved posts, top sights, or places with the interests mentioned in prompt. For the one line summary that it prints we get it from Wikidata (P facts)
+  - Places: uses saves.json (in a google cloud bucket so not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in prompt. It prints a one line summary from Wikidata (P facts).
 - API Cache: stores the responses from the above APIs for future requests. 
 - Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
