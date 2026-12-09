@@ -1,15 +1,11 @@
 
 ## User Story 
 
-As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary. Another big aspect of planning trip is finding accomodation and this agent also uses things you mention in the user prompt to find accommodations. 
-
+As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so I can plan the best trip possible. This agent provides a centralized place to plan a rough itinerary that match my interests. I save videos on social media about places I want to go to but often lose track of all the videos I have saved. This agent will surface the places mentioned in the captions of these videos to add to my itinerary. This agent also helps finds accommodations through things mentioned in the user prompt.  
 
 ## Design 
-### Model Set up 
 
 Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses two models: gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents. 
-
-### Request Flow
 
 - Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing. 
 - Holidays: uses Nager.Date to get any of the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
