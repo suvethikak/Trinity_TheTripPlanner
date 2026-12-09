@@ -85,7 +85,7 @@ uv run app.py
 - Tests (no network, no model calls): `uv run pytest`.
 - Evals (these call Gemini): `uv run evals/run_<suite>_evals.py`, with `--limit N`, `--match TEXT`, and `--save`.
 
-**Saved posts (local only):** set `SAVES_DIR=/path/to/exports` to a folder holding a TikTok export (`user_data_tiktok.json`), a MyFaveTT archive, or Instagram's `saved_posts.json`. Places then adds saved places that mention the destination, each linked to its post. Files are read into memory at startup, and only each post's link, date, and caption are kept. The deployed app has no upload, so graders will not see saved posts.
+**Saved posts:** the deployed app reads a trimmed `saves.json` (each post's link, date, and caption only) from a private Cloud Storage bucket, so Places adds saved places for destinations those posts mention, each linked to its post and shown only if OpenStreetMap confirms it near the destination. To run locally with your own saves, set `SAVES_DIR=/path/to/exports` to a folder holding a TikTok export (`user_data_tiktok.json`), a MyFaveTT archive, or Instagram's `saved_posts.json`. Files are read into memory at startup, and only each post's link, date, and caption are kept.
 
 ## Data Sources
 

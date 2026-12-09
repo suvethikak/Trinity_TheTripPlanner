@@ -439,8 +439,8 @@ def findings_payload(trip: TripRun) -> dict:
 
 HERE = Path(__file__).parent
 
-# Local development: SAVES_DIR points at a folder of real exports, read once into memory and never
-# written anywhere. The deployed app will take uploads instead.
+# SAVES_DIR points at a folder of saved posts, read once into memory and never written anywhere:
+# real exports in local development, or the private bucket's trimmed saves.json on Cloud Run.
 SAVES: list[SavedPost] = load_folder(os.environ["SAVES_DIR"]) if os.environ.get("SAVES_DIR") else []
 
 # run_id -> every agent's context, in order. In-memory, single process. The context panel reads it.
