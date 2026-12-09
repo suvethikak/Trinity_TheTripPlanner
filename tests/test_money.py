@@ -166,3 +166,17 @@ def test_finish_without_a_rate():
     data = {"rate": {"available": False, "base": "USD", "quote": "PEN", "note": "none"}, "money_advice": {}}
     out = money.finish_money(money.MoneyAnswer(facts=[]), data)
     assert out.rate is None and out.rate_date is None and out.trend is None and out.quote == "PEN"
+
+
+def test_source_notes_become_note_topic():
+    from schemas import Fact
+    src = "https://en.wikivoyage.org/wiki/Japan#Buy"
+    facts = [
+        Fact(id="M1", text="1 USD = 150 JPY on Dec 9.", source="Frankfurter", topic="rate"),
+        Fact(id="M2", text="Wikivoyage's Japan article has no Buy > Money section, so cash and card advice "
+                           "comes from its Cash and ATMs sections.", source=src, topic="other"),
+        Fact(id="M3", text="Many small shops take only cash.", source=src, topic="cash"),
+        Fact(id="M4", text="Tipping is not customary.", source=src, topic="tips"),
+    ]
+    out = money.finish_money(money.MoneyAnswer(facts=facts), {"rate": {}})
+    assert [f.topic for f in out.facts] == ["rate", "note", "cash", "other"]

@@ -115,9 +115,9 @@ class Fact(BaseModel):
                                 "M1 is always the exchange rate, or that there is none")
     text: str
     source: str = Field(description="URL or name of the data source")
-    # For the page's tiles and cards. Money facts: rate, cash, cards, tipping, or other (the model
-    # picks). Guide facts: the Wikivoyage section, and whether it is country-wide (filled in code).
-    topic: str | None = Field(default=None, description="Money facts: rate, cash, cards, tipping, or other. "
+    # For the page's tiles and cards. Money facts: rate, cash, cards, tipping, other, or note (the model
+    # picks; a note on where the advice comes from shows on no tile). Guide facts: the Wikivoyage section, and whether it is country-wide (filled in code).
+    topic: str | None = Field(default=None, description="Money facts: rate, cash, cards, tipping, other, or note. "
                               "Guide facts: leave empty (code fills the Wikivoyage section, or 'note')")
     country_wide: bool | None = Field(default=None, description="Leave empty: filled in code")
 

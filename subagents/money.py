@@ -130,14 +130,26 @@ class MoneyAnswer(BaseModel):
     facts: list[Fact]
 
 
-TOPICS = ("rate", "cash", "cards", "tipping", "other")
+TOPICS = ("rate", "cash", "cards", "tipping", "other", "note")
+# Words of the Wikivoyage notes (fetch_money_sections): a fact holding one is about the source, not a tip
+NOTE_WORDS = ("buy > money", "wikivoyage could not be reached", "wikivoyage has no article")
+
+
+def money_topic(fact: Fact) -> str:
+    """The fact's topic: "note" for a note about where the advice comes from (kept for the record and
+    the evals, but shown neither on the page's tiles nor to the Writer), else the model's topic, and
+    "other" for a topic outside TOPICS."""
+    if fact.topic != "rate" and any(w in fact.text.lower() for w in NOTE_WORDS):
+        return "note"
+    return fact.topic if fact.topic in TOPICS else "other"
 
 
 def finish_money(answer: MoneyAnswer, data: dict | None) -> MoneyFindings:
-    """The findings the run keeps: the model's facts (a topic outside TOPICS becomes "other"), and the
-    rate, its date, the currencies, and the 90-day trend exactly as Frankfurter gave them."""
+    """The findings the run keeps: the model's facts (source notes get topic "note", a topic outside
+    TOPICS becomes "other"), and the rate, its date, the currencies, and the 90-day trend exactly as
+    Frankfurter gave them."""
     rate = (data or {}).get("rate") or {}
-    facts = [f.model_copy(update={"topic": f.topic if f.topic in TOPICS else "other"}) for f in answer.facts]
+    facts = [f.model_copy(update={"topic": money_topic(f)}) for f in answer.facts]
     trend = rate.get("trend")
     return MoneyFindings(
         rate=rate.get("rate") if rate.get("available") else None,
@@ -158,12 +170,12 @@ money_agent = Agent(
 You report on money for a trip. Call get_money_info once.
 
 Return 3 to 6 facts, never more than 6, with ids M1, M2, ..., each citing the source the tool
-named, and each with a topic: rate, cash, cards, tipping, or other (M1's topic is rate).
+named, and each with a topic: rate, cash, cards, tipping, other, or note (M1's topic is rate).
 1. The rate (1 home currency = rate local currency, with its date) and its 90-day trend, or that
    no rate is available.
 2. Cash, cards, and tipping, from the Wikivoyage sections.
 If the tool's money_advice has a note (a missing article or a missing Buy > Money section), state
-that note in a fact. State only facts in the tool's data; never add any from general knowledge.""",
+that note in one fact with topic note, and keep it out of the other facts. State only facts in the tool's data; never add any from general knowledge.""",
     model=SUBAGENT_MODEL,
     model_settings=SETTINGS,
     tools=[get_money_info],

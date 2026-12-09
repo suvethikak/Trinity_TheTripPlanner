@@ -298,3 +298,11 @@ def test_both_prompts_say_where_a_local_custom_applies():
     for ctx in (SHORT, REQ):
         prompt = writer.writer_instructions(SimpleNamespace(context=ctx), writer.writer)
         assert "say where it applies" in prompt and "In Italy" in prompt
+
+
+def test_writer_does_not_see_the_money_source_note():
+    from schemas import Fact
+    facts = [Fact(id="M1", text="1 USD = 150 JPY.", source="Frankfurter", topic="rate"),
+             Fact(id="M2", text="Wikivoyage's Japan article has no Buy > Money section.", source="Wikivoyage", topic="note"),
+             Fact(id="M3", text="Carry cash.", source="Wikivoyage", topic="cash")]
+    assert [f.id for f in writer.writer_facts({"money": facts})["money"]] == ["M1", "M3"]

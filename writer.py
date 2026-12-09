@@ -155,8 +155,10 @@ def fact_book(groups: dict[str, list[Fact] | None]) -> dict[str, Fact]:
 
 def writer_facts(groups: dict[str, list[Fact] | None]) -> dict[str, list[Fact] | None]:
     """The groups the Writer sees: without the Weather note that the days are historical averages,
-    which the page's caption under the day cards already says (weather.is_historical_note)."""
-    return {name: [f for f in facts if not (f.id.startswith("W") and f.topic == "note")] if facts else facts
+    which the page's caption under the day cards already says (weather.is_historical_note), and
+    without the Money note on where its advice comes from (money.money_topic), which is for us, not
+    the traveler."""
+    return {name: [f for f in facts if not (f.id[0] in "WM" and f.topic == "note")] if facts else facts
             for name, facts in groups.items()}
 
 
