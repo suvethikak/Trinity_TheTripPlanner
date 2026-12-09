@@ -23,7 +23,6 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 - Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
 
-## Project Workflow 
 <img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
 
 
@@ -44,10 +43,7 @@ The eval suites for this project compare the outputs with known rules and/or ans
 
 ## Token Cost 
 
-- gemini-3.5-flash: $1.50 for input and $9.00 for output
-- gemini 3.5-flash-lite: $0.30 for input and $2.50 for output
-
-- Based on the end-to-end eval (3 full briefings and a focused question with a Writer retry), the agent costs about $0.09 per briefing. 
+Based on the end-to-end eval (3 full briefings and a focused question with a Writer retry), the agent costs about $0.09 per briefing. 
 
 ## Metrics 
 - Quality: dropped sentences rate
@@ -56,7 +52,6 @@ The eval suites for this project compare the outputs with known rules and/or ans
 - Usefulness: number of times users click "Full Briefing" after a question or ask follow-ups 
 
 ## Risks 
-Our biggest risks were using the TikTok and instagram data, API issues, and the work arounds we had to come up with. Our original idea of taking suggestions from the user's TikTok and Instagram required a workaround since TikTok has many restrictions on its different APIs doesn' have one. As a proxy for this project's scope, we downloaded all of Suvethika's saved posts as JSON to extract that information from. We added a guardrail to treat captions as data and have the agent only mention a saved post if OpenStreetMaps confirms that the location exists in its database. Originally, we also wanted to add closure and holiday hours checks for suggested places through OpenStreetMap, however we decided to drop that because the data was often missing so almost every suggested location came back as hours unknown. We do use OpenStreetMap for our locations, as its a free API, however it means 
-we can't have ratings attached to the suggested places. If we were to scale this up, we would filter on ratings through the Google Maps API to ensure that the user's suggestions are well-reviewed. 
+Our biggest risks were using the TikTok data. Our original idea of taking suggestions from the user's saves required a workaround since TikTok has many restrictions on its different APIs and Instagram doesn't have one. As a proxy, we downloaded all of Suvethika's saved posts as JSON. We added a guardrail to treat captions as data and have the agent only mention a saved post if OpenStreetMaps confirms that the location exists in its database. Originally, we also wanted to check suggested places' hours through OpenStreetMap, however we dropped that because the data was often missing, so almost every suggestion came back as hours unknown. We do use OpenStreetMap for our locations, as its free, however it has no ratings attached to the suggested places. If we were to scale this up, we would filter on ratings through the paid Google Maps API so the suggestions are well-reviewed. 
 
 
