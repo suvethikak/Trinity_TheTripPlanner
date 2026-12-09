@@ -39,7 +39,7 @@ Based on the end-to-end eval (3 full briefings and a focused question with a Wri
 
 ## Metrics
 - Quality: dropped sentences rate
-- Cost and Speed: Writer retry rate, cost and time per briefing (full briefings/short answers/follow-ups)
+- Cost and Speed: Writer retry rate, cost and time per briefing (full briefings vs. short answers vs. follow-ups)
 - External APIs: fallbacks (Places and Holidays), cache hit rates, failed calls
 - Usefulness: number of times users click "Full Briefing" after a question or ask follow-ups
 
