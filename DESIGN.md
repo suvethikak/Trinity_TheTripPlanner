@@ -1,8 +1,4 @@
 
-Token cost: Include an estimate of how much the agent costs to run per-task.
-Metrics: If you were to scale this up to many users, what would you track?
-Risks: What you were least sure would work, and how it turned out.
-
 ## User Story 
 
 As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary. Another big aspect of planning trip is finding accomodation and this agent also uses things you mention in the user prompt to find accommodations. 
@@ -60,10 +56,7 @@ The eval suites for this project compare the outputs with known rules and/or ans
 - Usefulness: number of times users click "Full Briefing" after a question or ask follow-ups 
 
 ## Risks 
-- tiktok and insta data, api issues, work arounds
-- Since tik tok had restrictions on its different APIs and Instagram didn't have an API we did a work around where we went in an downloaded all of saved posts as a JSON
-- We added a guardrail to treat captions as data and the agent only mentions a saved post if openstreetmaps confirms that the location exists on its database as well
-- had closure checks for suggested places but that wasnt updating properly so had to drop
-- Since we used openstreetmaps api which is free, we get to find places but they dont include ratings so these places might not be the most popular places (if we were to scale this we would use the google maps api which you have to pay for)
+Our biggest risks were using the TikTok and instagram data, API issues, and the work arounds we had to come up with. Our original idea of taking suggestions from the user's TikTok and Instagram required a workaround since TikTok has many restrictions on its different APIs doesn' have one. As a proxy for this project's scope, we downloaded all of Suvethika's saved posts as JSON to extract that information from. We added a guardrail to treat captions as data and have the agent only mention a saved post if OpenStreetMaps confirms that the location exists in its database. Originally, we also wanted to add closure and holiday hours checks for suggested places through OpenStreetMap, however we decided to drop that because the data was often missing so almost every suggested location came back as hours unknown. We do use OpenStreetMap for our locations, as its a free API, however it means 
+we can't have ratings attached to the suggested places. If we were to scale this up, we would filter on ratings through the Google Maps API to ensure that the user's suggestions are well-reviewed. 
 
 
