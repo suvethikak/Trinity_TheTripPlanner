@@ -14,7 +14,7 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
   - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).  
   - Guide: uses Wikivoyage for info on getting around and other local tips (G facts). 
-  - Places: uses saves.json (in a google cloud bucket so not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in prompt. It prints a one line summary from Wikidata (P facts).
+  - Places: uses saves.json (in a google cloud bucket so not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in the prompt. It prints a one line summary from Wikidata (P facts).
 - API Cache: stores the responses from the above APIs for future requests. 
 - Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
