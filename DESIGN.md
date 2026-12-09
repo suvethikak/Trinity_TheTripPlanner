@@ -23,7 +23,7 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 - Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
 
-## Cards 
+## Project Workflow 
 <img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
 
 
