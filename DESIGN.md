@@ -35,7 +35,7 @@ The eval suites for this project compare the outputs with known rules and/or ans
 | Guide | used article for the correct city, or country with a note | 4/4 |
 | Places |looks through saves and accomodations only once, defaults to top sights when no interest is specified  | 5/6 |
 | Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations | 7/7 |
-| end-to-end | checks that four example prompts run as expected start to finish under 5 minutes | 7/7 |
+| end-to-end | checks that four example prompts run as expected start to finish under 5 minutes | 4/4 |
 
 ## Token Cost 
 
