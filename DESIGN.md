@@ -3,12 +3,12 @@
 As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so I can plan the best trip possible. This agent provides a centralized place to plan a rough itinerary that matches my interests. I save videos on social media about places I want to go to but often lose track of all the videos I have saved. This agent will surface the places mentioned in the captions of these videos to add to my itinerary. This agent also helps find accommodations through things mentioned in the user prompt.
 
 ## Design
-Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents.
+Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The Parser, Lead, and Writer use gemini-3.5-flash and the sub-agents use gemini-3.5-flash-lite.
 
-- Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing.
-- Holidays: uses Nager.Date to get any of the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. The code uses the python-holidays library if a country isn't covered by Nager.Date .
-- Lead: creates the instructions from the prompt scope, dates, and holidays. It calls the relevant sub-agents as tools whose findings are saved in memory for follow ups. Lead also blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE".
-- Sub-agents: each one runs in parallel, makes one call to its tool, and returns its findings as ID'd facts.
+- Parser: reads the user's input, fills in any knowledge gaps, and decides if it should give a focused answer or a full briefing.
+- Holidays: uses Nager.Date to get the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. The code uses the python-holidays library if a country isn't covered by Nager.Date.
+- Lead: creates the instructions from the prompt's scope, dates, and holidays. It calls the relevant sub-agents as tools and blocks irrelevant topics and repeat calls. When finished, Lead replies with "DONE".
+- Sub-agents: run in parallel, make one call to their tool, and returns their findings as ID'd facts. Those findings are saved in memory for follow-ups.
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts).
   - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).
   - Guide: uses Wikivoyage for info on getting around and other local tips (G facts).
@@ -20,7 +20,7 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
 <img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
 
 ## Evaluation
-The eval suites for this project compare the outputs with expected answers and/or rules in code. The sub-agent suites use trips we picked specifically to check edge-cases (having no conversion rate, the Wikivoyage article being for a different city with the same name, etc.). The Lead suite uses fake sub-agents to check performance and the Writer suite uses pre-set findings in place of API results. The end-to-end suite runs example trips as the user would to check that the agent delivers on the user story.
+The eval suites for this project compare the outputs with expected answers and/or rules in code. The sub-agent suites use trips we picked specifically to check edge cases (having no conversion rate, the Wikivoyage article being for a different city with the same name, etc.). The Lead suite uses fake sub-agents to check performance and the Writer suite uses pre-set findings in place of API results. The end-to-end suite runs example trips as the user would to check that the agent delivers on the user story.
 
 | Suite | Checks | Pass |
 |---|---|---|
