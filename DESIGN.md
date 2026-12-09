@@ -1,15 +1,11 @@
 
 ## User Story 
 
-As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so that I can plan the best trip possible. This agent provides a centralized place to plan out a rough itinerary and find places to go that match my interests. I find myself saving videos on social media about places I want to go to but often lose track of all the videos I have saved, and this agent will surface the places mentioned in the captions of these videos to add to my itinerary. Another big aspect of planning trip is finding accomodation and this agent also uses things you mention in the user prompt to find accommodations. 
-
+As someone planning a trip, I want curated tips and suggestions about my destination and itinerary so I can plan the best trip possible. This agent provides a centralized place to plan a rough itinerary that matches my interests. I save videos on social media about places I want to go to but often lose track of all the videos I have saved. This agent will surface the places mentioned in the captions of these videos to add to my itinerary. This agent also helps find accommodations through things mentioned in the user prompt.  
 
 ## Design 
-### Model Set up 
 
-Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses two models: gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents. DEV_MODE=1 makes everything use flash-lite. 
-
-### Request Flow
+Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. It uses a FastAPI app with three main endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The agent uses two models: gemini-3.5-flash for the Parser, Lead, and Writer and gemini-3.5-flash-lite for the sub-agents. 
 
 - Parser: reads the user's input, fills in any knowledge gaps, and decides if a request warrants a focused answer or a full briefing. 
 - Holidays: uses Nager.Date to get any of the country's holidays during the trip and Nominatim (from OSM) to narrow those down to ones affecting the user's destination. If a country's holidays are not covered by Nager.Date the code uses the python-holidays library. Each relevant holiday becomes a fact to ensure it appears in the final briefing. 
@@ -18,7 +14,11 @@ Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation laye
   - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future (W facts). 
   - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips (M facts).  
   - Guide: uses Wikivoyage for info on getting around and other local tips (G facts). 
+<<<<<<< ours
   - Places: uses saves.json (in a google cloud bucket so its not publically available) and OSM Overpass API with Nominatim as a backup and it returns places from the saved posts, top sights, or places with the interests mentioned in prompt. For the one line summary, we pull from Wikidata (P facts)
+=======
+  - Places: uses saves.json (in a google cloud bucket so not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in the prompt. It prints a one line summary from Wikidata (P facts).
+>>>>>>> theirs
 - API Cache: stores the responses from the above APIs for future requests. 
 - Writer: writes the final briefing from the facts, which is checked for any missing or unknown citations and facts. It also checks for a note if the city did not have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
 - The user's plan is saved in the browser. 
