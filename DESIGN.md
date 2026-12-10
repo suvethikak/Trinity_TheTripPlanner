@@ -5,34 +5,16 @@ As someone planning a trip, I want curated tips and suggestions about my destina
 ## Design
 Trinity is built with the OpenAI Agents SDK with LiteLLM as the translation layer to connect that framework and Gemini on Vertex AI. The agent is built off of the code from project 2 with a FastAPI app and has three endpoints: /run to start a briefing, /full to turn a short response into a full briefing, and /ask for any follow-up questions. The Parser, Lead, and Writer use gemini-3.5-flash and the sub-agents use gemini-3.5-flash-lite.
 
-- Parser: reads the user's input, fills in any knowledge gaps, and decides if it should give a focused answer or a full briefing.
-- Holidays: uses Nager.Date to get the specified country's holidays during the trip and Nominatim (from OSM) to target specifically the user's destination. Alternatively, it uses python-holidays library if a country isn't covered by Nager.Date.
-- Lead: creates the instructions for the subagent using details from the prompt (scope, dates,holidays). It calls the relevant sub-agents as tools and blocks irrelevant topics and repeat calls and determines when the briefing is finished
-- Sub-agents: run in parallel, make one call to their tool, and returns their findings as ID'd facts. Those findings are saved in memory for follow-ups.
-  - Weather: uses Open-Meteo for the forecast or historical averages if the date is more than 16 days in the future.
-  - Money: uses Frankfurter for the exchange rate and Wikivoyage for other monetary tips.
-  - Guide: uses Wikivoyage for info on getting around and other local tips.
-  - Places: uses saves.json (in a google cloud bucket so its not publicly available) and OSM Overpass API (Nominatim as backup) and returns places from saved posts, top sights, or from interests mentioned in the prompt. It prints a one line summary from Wikidata.
-- API Cache: stores the responses from the above APIs for future requests.
-- Writer: writes the final briefing from the facts. Code checks for any missing or unknown citations and facts and for a note if the city didn't have a Wikivoyage page. The Writer gets one retry to fix any failed requirements before the code drops the failed sentences, adds missing requirements, and converts the IDs into footnotes.
-- The user's plan is saved in the browser.
+The Parser turns the user's prompt into a structured request. It reads the prompt, asks about any missing or incorrect information, like out of order dates, and then decides if it requires a full briefing with every sub-agent or can be answered with a specific sub-agent. Then, the code calls the Nager.Date API to find any holidays occurring during the trip  and uses Nominatim to narrow those holidays down to the destination region. If a country is not covered by Nager.Date, the code uses the python-holidays library. From the Parser's output, the Lead creates the instructions for and calls the relevant sub-agents as tools. The code blocks any repeat calls or calls to irrelevant sub-agents. 
+
+There are 4 subagents: Weather, Money, Places, and Guide. Weather uses Open-Meteo to get the forecast or, if the date is more than 16 days out, a historical average for each day of the trip. Money gets the exchange rate from Frankfurter and other monetary info (tipping, ATMs) from Wikivoyage. Guide also uses Wikivoyage to get information on traveling to and around the destination, safety tips, and local etiquette. Places uses saves.json (in a google cloud bucket so its not publicly available) and the OSM Overpass API (with Nominatim as the backup) to return places from saved posts, top sights, or from interests mentioned in the prompt. 
+
+Each sub-agent returns a list of cited facts and the Writer writes the final output using those and the holidays. The code then checks that briefing for missing, incorrect, or unknown facts and citations and to ensure it follows the Parser's full briefing vs. short answer decision. 
   
 <img width="3040" height="1470" alt="Travel Agent Design" src="https://github.com/user-attachments/assets/4cca278e-a50c-4f92-b21b-cea823edb00d" />
 
 ## Evaluation
-The evaluation suites compare the outputs with expected answers/rules in code by using example edge cases (having no conversion rate, the Wikivoyage article being for a different city with the same name, etc.). The Lead suite uses fake sub-agents to check performance and the Writer suite uses pre-set findings in place of API results. The end-to-end suite runs example trips as the user would to check that the agent delivers on the user story.
-
-| Suite | Checks | Pass |
-|---|---|---|
-| Parser | dates and city match the prompt or it stopped and asked if missing, home currency, focused or full briefing | 9/9 |
-| Holidays | holiday names, dates, regional vs. national, fact IDs | 4/4 |
-| Lead | the correct sub-agents are called once in first response | 4/4 |
-| Weather | forecasts vs. historical choice is correct for each day, every number is in the Open-Meteo data | 4/4 |
-| Money | tipping, conversion rate within 0.5% of Frankfurter's, missing section(s) noted | 4/4 |
-| Guide | used article for the correct city, or country with a note | 4/4 |
-| Places | looks through saves and accommodations only once, defaults to top sights when no interest is specified  | 5/6 |
-| Writer | ID check with single retry, includes requirements, no repeated sections or raw IDs, lists sources and citations | 7/7 |
-| end-to-end | checks that four example prompts run as expected start to finish under 5 minutes | 4/4 |
+This project has nine evaluation suites that compare the agent's outputs with expected answers or rules. Eight suites test specific parts of the agent using edge cases like no available conversion rate or Wikivoyage having an article for a different city with the same name. The end-to-end eval suite runs four trips as a user would to test performance with full briefings, specific questions, and follow-ups. Only one test did not pass: Places added extra places outside of the user's interests. This is still fine because it doesn't show any incorrect information and the places relevant to the interests are shown first.  
 
 ## Token Cost
 Based on the end-to-end eval (3 full briefings and a focused question with a Writer retry), the agent costs about $0.09 per briefing.
