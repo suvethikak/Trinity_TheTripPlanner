@@ -14,8 +14,7 @@ Checks on the model's choices (its only jobs):
 Checks on the handed-in findings (built in code from the lookups):
 - facts are P1..Pn, each place has a fact, every source is OpenStreetMap or a saved post's link;
 - the expected places were found, at least one place to stay, saved places carry their own post's
-  link, and posts about another city, news posts, and a bar named only as a speakeasy's way in add
-  nothing.
+  link, and news posts and a bar named only as a speakeasy's way in add nothing.
 When OpenStreetMap could not be reached, the case fails with that reason."""
 
 import argparse
