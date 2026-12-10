@@ -14,7 +14,8 @@ Checks on the model's choices (its only jobs):
 Checks on the handed-in findings (built in code from the lookups):
 - facts are P1..Pn, each place has a fact, every source is OpenStreetMap or a saved post's link;
 - the expected places were found, at least one place to stay, saved places carry their own post's
-  link, and posts about another city add nothing.
+  link, and posts about another city, news posts, and a bar named only as a speakeasy's way in add
+  nothing.
 When OpenStreetMap could not be reached, the case fails with that reason."""
 
 import argparse
@@ -144,7 +145,7 @@ def check_findings(case: dict, out: PlacesFindings, run) -> list[str]:
             fails.append(f"{hit} links to {saved[hit]}, not its post {post['link']}")
     for unwanted in expect.get("not_saved", []):
         if has(names, unwanted):
-            fails.append(f"{unwanted!r} is from a post about another city")
+            fails.append(f"{unwanted!r} should not be a place (another city's post, news, or a landmark)")
     return fails
 
 

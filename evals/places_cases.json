@@ -25,10 +25,18 @@
                              "nightlife": {"categories": [null, "bar", "pub"]}}}
   },
   {
-    "name": "Chicago: 2 guests want a washer and dryer, so apartments first",
+    "name": "Chicago: made-up saved posts; a news post and a speakeasy's host bar add nothing",
     "trip": {"destination": "Chicago", "country": "United States", "country_code": "US", "home_currency": "USD", "local_currency": "USD",
-             "interests": ["museums"], "guests": 2, "stay_budget": 1500, "stay_needs": ["washer", "dryer"]},
-    "expect": {"interests": {"museums": {"categories": ["museum"]}}}
+             "interests": ["museums"]},
+    "saves": [
+      {"platform": "tiktok", "post_id": "9000000000000000002", "link": "https://www.tiktokv.com/share/video/9000000000000000002/", "saved_at": "2026-11-20T12:00:00",
+       "caption": "Deep dish at Lou Malnati's in River North was worth the wait 🍕 #chicago #chicagofood"},
+      {"platform": "tiktok", "post_id": "9000000000000000003", "link": "https://www.tiktokv.com/share/video/9000000000000000003/", "saved_at": "2026-11-25T12:00:00",
+       "caption": "Police say two people were injured in a crash outside Wrigley Field last night #chicago #news"},
+      {"platform": "instagram", "post_id": "EVALchi1", "link": "https://www.instagram.com/p/EVALchi1/", "saved_at": "2026-11-22T12:00:00",
+       "caption": "Clandestino is the speakeasy hiding behind Matilda in Lakeview, ask for the secret door 🍸 #chicago"}
+    ],
+    "expect": {"interests": {"museums": {"categories": ["museum"]}}, "saved": ["Lou Malnati"], "not_saved": ["Wrigley", "Matilda"]}
   },
   {
     "name": "Mexico City: made-up saved posts; only the ones about Mexico City count",
