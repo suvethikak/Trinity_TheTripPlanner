@@ -411,6 +411,20 @@ def best_match(name: str, elements: list[dict], lat: float, lon: float) -> dict 
     return min(candidates, key=score)
 
 
+def _named_match(name: str, elements: list[dict], lat: float, lon: float) -> dict | None:
+    """Nominatim's free-text search returns near misses ("Bull Hill Short Loop" -> "The Black Bull"):
+    keep a result only if its name holds the name asked for (as best_match requires of Overpass) or
+    is a shorter form of it ("Bull Hill" for "Bull Hill Short Loop")."""
+    wanted = name.strip().casefold()
+
+    def short(el):
+        own = el["tags"]["name"].strip().casefold()
+        own = own[4:] if own.startswith("the ") else own
+        return len(own) >= 4 and re.search(r"\b" + re.escape(own) + r"\b", wanted)
+
+    return best_match(name, elements, lat, lon) or next((el for el in elements if short(el)), None)
+
+
 async def by_names(names: list[str], lat: float, lon: float, breaker: Breaker | None = None) -> dict[str, dict | None]:
     """Each name -> its place near a point as props (None if not found): one Overpass query for all
     names, else one Nominatim search per name. Raises MapError when neither answers."""
@@ -425,7 +439,7 @@ async def by_names(names: list[str], lat: float, lon: float, breaker: Breaker | 
         found = {}
         for n in names:  # one at a time: Nominatim allows one request a second
             results = await _nominatim({"q": n, "viewbox": _box(lat, lon, NAMED_BOX_DEG), "bounded": 1, "limit": 3})
-            found[n] = next((el for el in map(_from_nominatim, results) if el), None)
+            found[n] = _named_match(n, [el for el in map(_from_nominatim, results) if el], lat, lon)
     return {n: props_of(el) if el else None for n, el in found.items()}
 
 

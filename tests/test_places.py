@@ -187,6 +187,16 @@ class PlacesAgentTest(MapCase):
         self.assertEqual([p["q"] for p in self.searches()], ["[restaurant]", "Fushimi Inari Taisha"])
         self.assertEqual(self.searches()[0]["viewbox"], "135.74,35.035,135.8,34.985")
 
+    def test_nominatim_near_misses_are_not_saved_places(self):
+        """Nominatim's free-text search can answer "Bull Hill Short Loop" with a bar called The Black Bull."""
+        self.down = True
+        self.named = {"Bull Hill Short Loop": [nominatim(5, "The Black Bull", "amenity", "bar")],
+                      "Fushimi Inari Taisha": [nominatim(9, "Fushimi Inari", "amenity", "place_of_worship", religion="shinto")]}
+        run = FakeRun(request=trip())
+        out = run_places([[call("find_places", {"names": ["Bull Hill Short Loop", "Fushimi Inari Taisha"]}, 1)],
+                          [call("finish", {}, 2)]], run)
+        self.assertEqual([p.name for p in out.places], ["Fushimi Inari"])  # a shorter form of the name is fine
+
     def test_both_down_says_so_once(self):
         self.down = self.nominatim_down = True
         out = run_places([[call("find_top_sights", {}, 1), call("find_by_interest", {"interest": "parks", "category": "park"}, 2)],
