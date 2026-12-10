@@ -19,6 +19,7 @@ import math
 import os
 import re
 import tempfile
+import unicodedata
 import weakref
 from dataclasses import dataclass
 from pathlib import Path
@@ -411,18 +412,30 @@ def best_match(name: str, elements: list[dict], lat: float, lon: float) -> dict 
     return min(candidates, key=score)
 
 
+def _words(name: str) -> set[str]:
+    """A name's words: casefolded, accents and punctuation dropped, without "the", "and", "of"."""
+    text = unicodedata.normalize("NFKD", name.casefold())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return set(re.findall(r"\w+", text)) - {"the", "and", "of"}
+
+
 def _named_match(name: str, elements: list[dict], lat: float, lon: float) -> dict | None:
-    """Nominatim's free-text search returns near misses ("Bull Hill Short Loop" -> "The Black Bull"):
-    keep a result only if its name holds the name asked for (as best_match requires of Overpass) or
-    is a shorter form of it ("Bull Hill" for "Bull Hill Short Loop")."""
-    wanted = name.strip().casefold()
+    """Nominatim's free-text search returns near misses ("Bull Hill" -> "The Black Bull"): keep a
+    result only if its name holds the name asked for (as best_match requires of Overpass), or if
+    at least two thirds of the shorter name's words are in the other ("Sensō-ji" for "Senso-ji",
+    "Frida Kahlo Museum" for "Museo Frida Kahlo"; "The Black Bull" shares one of "Bull Hill"'s two)."""
+    exact = best_match(name, elements, lat, lon)
+    if exact:
+        return exact
+    wanted = _words(name)
 
-    def short(el):
-        own = el["tags"]["name"].strip().casefold()
-        own = own[4:] if own.startswith("the ") else own
-        return len(own) >= 4 and re.search(r"\b" + re.escape(own) + r"\b", wanted)
+    def overlap(el) -> float:
+        own = _words(el["tags"]["name"])
+        shorter = min(len(wanted), len(own))
+        return len(wanted & own) / shorter if shorter else 0
 
-    return best_match(name, elements, lat, lon) or next((el for el in elements if short(el)), None)
+    best = max(elements, key=overlap, default=None)
+    return best if best is not None and overlap(best) >= 2 / 3 else None
 
 
 async def by_names(names: list[str], lat: float, lon: float, breaker: Breaker | None = None) -> dict[str, dict | None]:
