@@ -1924,7 +1924,7 @@
                         <span>Try an example:</span>
                         <button class="chip" type="button" data-example="tokyo">Tokyo: ramen, temples, and gardens</button>
                         <button class="chip" type="button" data-example="mexicocity">Mexico City: cash and rain</button>
-                        <button class="chip" type="button" data-example="chennai">Chennai: Pongal, food, and art</button>
+                        <button class="chip" type="button" data-example="chicago">Chicago: pizza, architecture, and museums</button>
                         <button class="chip" type="button" data-example="rome">Rome: sights, bakeries, and a place to stay</button>
                     </div>
                     <form id="task" class="pc-grid">
@@ -2087,7 +2087,7 @@
 
             // --- Example trips: fill the form (dates relative to today) ---
             // Fixed month-days in the next stretch that has not started, as YYYY-MM-DD; an end before the
-            // start falls in the next year (Rome runs Dec 22 to Jan 4). Chennai's Pongal falls around Jan 14 to 17.
+            // start falls in the next year (Rome runs Dec 22 to Jan 4).
             function nextDays(startMonth, startDay, endMonth, endDay) {
                 const now = new Date();
                 const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
@@ -2101,7 +2101,7 @@
                 return {
                     tokyo: ["Tokyo, Japan", day(7), day(13), "I want to eat ramen and sushi, visit temples, and walk in gardens."],
                     mexicocity: ["Mexico City, Mexico", day(5), day(9), "Do I need cash, and will it rain?"],
-                    chennai: ["Chennai, India", ...nextDays(1, 13, 1, 18), "First time in Chennai. I want to eat South Indian food, find bakeries, and see museums and art."],
+                    chicago: ["Chicago, Illinois", day(10), day(14), "First time in Chicago. I want deep-dish pizza, an architecture walk, and museums."],
                     rome: ["Rome, Italy", ...nextDays(12, 22, 1, 4), "I want to see the Colosseum and the Vatican Museums, and I like bakeries and coffee shops. 2 guests, $1,500 total budget for where to stay."],
                 };
             }

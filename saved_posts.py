@@ -31,6 +31,16 @@ INSTAGRAM_KIND = re.compile(r"^https://(?:www\.)?instagram\.com/(?:[^/]+/)?(p|re
 POST_ID = re.compile(r"^[\w-]{1,64}$")  # TikTok ids are digits, Instagram shortcodes letters, digits, - and _
 MAX_CAPTION = 1000  # characters of a caption kept: enough for every place it names
 MAX_MATCHING = 40  # saved posts that mention the destination, most recent first, sent to extraction
+# A saved post that reads as news, crime, or an accident is not a place to go, even when it names one:
+# it is left out before extraction. Words, not substrings ("shooting" yes, "photoshoot" no); any
+# hashtag holding "news" (#breakingnews) counts too.
+NEWS_WORDS = re.compile(
+    r"\b(?:news|breaking|accidents?|crash(?:ed|es)?|collisions?|killed|died|deaths?|fatal(?:ly|ity|ities)?"
+    r"|shootings?|shooter|gunman|gunfire|stabbings?|stabbed|murder(?:ed|s)?|homicide|assault(?:ed)?"
+    r"|explosions?|injured|injur(?:y|ies)|victims?|tragic|tragedy|police|arrested|suspect|incident"
+    r"|drowned|derailed|evacuated|cnn|abc7|nbc|cbs)\b|#\w*news",
+    re.IGNORECASE,
+)
 
 
 class SavedPost(BaseModel):
@@ -272,25 +282,35 @@ def _normalize(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c))
 
 
+def is_news(post: SavedPost) -> bool:
+    """The post reads as news, crime, or an accident (NEWS_WORDS), not as a place worth going to."""
+    return bool(NEWS_WORDS.search(_normalize(post.caption or "")))
+
+
 def matching(posts: list[SavedPost], destination: str, limit: int = MAX_MATCHING) -> list[SavedPost]:
     """Saved posts whose caption mentions the destination as the traveler wrote it ("Kyoto, Japan"
-    matches "kyoto" or "japan"), as a word or inside a hashtag (#newyorkfood), most recent first."""
+    matches "kyoto" or "japan"), as a word or inside a hashtag (#newyorkfood), leaving out news
+    posts (is_news). Posts that name the
+    first term (the city) come first, so country-only posts ("#india") don't crowd out the city's
+    places; most recent first within each group."""
     terms = [_normalize(t.strip()) for t in destination.split(",") if len(t.strip()) >= 3]
     if not terms:
         return []
-    words = re.compile(r"\b(?:" + "|".join(re.escape(t) for t in terms) + r")\b")
-    squashed = [re.sub(r"\W", "", t) for t in terms]
 
-    def mentions(post: SavedPost) -> bool:
-        text = _normalize(post.caption or "")
-        if words.search(text):
+    def mentions(text: str, wanted: list[str]) -> bool:
+        if re.search(r"\b(?:" + "|".join(re.escape(t) for t in wanted) + r")\b", text):
             return True
         tags = re.findall(r"#(\w+)", text)
-        return any(s and s in tag for tag in tags for s in squashed)
+        return any(s and s in tag for tag in tags for s in (re.sub(r"\W", "", t) for t in wanted))
 
-    found = [p for p in posts if p.caption and mentions(p)]
-    found.sort(key=lambda p: p.saved_at or datetime.min, reverse=True)
-    return found[:limit]
+    city = _normalize(destination.split(",")[0].strip())
+    found = []
+    for post in posts:
+        text = _normalize(post.caption or "")
+        if post.caption and mentions(text, terms) and not is_news(post):
+            found.append((city in terms and mentions(text, [city]), post))
+    found.sort(key=lambda f: (f[0], f[1].saved_at or datetime.min), reverse=True)
+    return [post for _, post in found[:limit]]
 
 
 if __name__ == "__main__":

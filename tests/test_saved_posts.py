@@ -151,6 +151,20 @@ class LoadAndMatchTest(unittest.TestCase):
         self.assertEqual(len(matching(posts, "Kyoto", limit=1)), 1)
         self.assertEqual(matching(posts, "NY"), [])  # too short to match safely
 
+    def test_city_posts_come_before_country_only_posts(self):
+        post = lambda i, cap, day: SavedPost(platform="instagram", post_id=i, link=i, caption=cap, saved_at=datetime(2025, 1, day))
+        posts = [post("old", "Dosa in Chennai", 1), post("new", "Goa beaches #india", 9), post("tag", "#chennaifood", 2)]
+        self.assertEqual([p.post_id for p in matching(posts, "Chennai, India")], ["tag", "old", "new"])
+        self.assertEqual([p.post_id for p in matching(posts, "Chennai, India", limit=2)], ["tag", "old"])
+
+    def test_news_posts_are_left_out(self):
+        post = lambda i, cap: SavedPost(platform="tiktok", post_id=i, link=i, caption=cap, saved_at=datetime(2025, 1, 1))
+        posts = [post("a", "Man killed in stabbing near Union Station, Chicago police say"),
+                 post("b", "Plane incident at O'Hare #Chicago #breakingnews"),
+                 post("c", "Best deep dish in Chicago: Pequod's"),
+                 post("d", "Chicago photoshoot spots at sunset")]  # "photoshoot" is not "shooting"
+        self.assertEqual([p.post_id for p in matching(posts, "Chicago")], ["c", "d"])
+
 
 if __name__ == "__main__":
     unittest.main()

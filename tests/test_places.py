@@ -222,6 +222,8 @@ class SavedPlacesTest(MapCase):
         extraction = ScriptedModel([[message(json.dumps({"places": [
             {"post_id": "v1", "name": "Fushimi Inari Taisha", "type": "shrine", "confidence": "high"},
             {"post_id": "v1", "name": "Secret Spot", "type": "cafe", "confidence": "low"},  # dropped: a guess
+            {"post_id": "v1", "name": "Kyoto Station", "type": "station", "confidence": "high", "news": True},  # dropped: news
+            {"post_id": "v1", "name": "Kyoto Tower", "type": "tower", "confidence": "high", "landmark": True},  # dropped: only says where
             {"post_id": "ig1", "name": "Nowhere Cafe", "type": "cafe", "confidence": "medium"},
         ]}))]])
         with mock.patch.object(place_extraction, "extractor", place_extraction.extractor.clone(model=extraction)):
