@@ -57,7 +57,7 @@ Steps:
 Expected result:
 - Weather cards mix **Forecast** days (the first days of the trip) and **Historical** days (the rest), with a note that historical days show averages, not a forecast. This mix shows when the task is run by December 19; after that, every day is Historical.
 - Holidays lists Christmas Day (December 25), St. Stephen's Day (December 26), and New Year's Day (January 1).
-- Things to do includes the Colosseum and the Vatican Museums, plus bakeries and coffee shops near the center of Rome.
+- Things to do includes the Colosseum and the Vatican Museums, plus bakeries and coffee shops near the center of Rome. Rome has saved posts, so places from saved TikTok posts come first, each marked as from a saved post and linked to it (see [Saved Posts](#saved-posts)).
 - **Where to stay** lists lodging from OpenStreetMap and search links (Airbnb, Vrbo, Booking.com, Expedia, Google Hotels) filled in with the dates, 2 guests, and a nightly price cap from the $1,500 budget.
 - Getting around and local tips come from Wikivoyage's Rome article.
 
