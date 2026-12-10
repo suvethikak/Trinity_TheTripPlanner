@@ -12,7 +12,7 @@ Trinity is a trip briefing agent. You give it a destination, your trip dates, an
    - **Weather**: Open-Meteo forecast for days within 16 days, historical averages for later days.
    - **Money**: Frankfurter exchange rates plus Wikivoyage's money section (cash, cards, tipping).
    - **Guide**: Wikivoyage tips on getting in, getting around, staying safe, and local customs.
-   - **Places**: things to do and places to stay from OpenStreetMap that match the interests and places you name, plus places from saved TikTok posts about the destination (see [Saved Posts Demo](#saved-posts-demo-chicago)).
+   - **Places**: things to do and places to stay from OpenStreetMap that match the interests and places you name, plus places from saved TikTok posts about the destination (see [Saved Posts](#saved-posts)).
 4. A **Writer** agent writes the answer from the sub-agents' facts and cites each one. Code checks every citation, gives the Writer one retry, and repairs anything still wrong.
 
 After a briefing you can click **Full briefing** (under a short answer) or ask a follow-up question; only the sub-agents that have not run yet are called.
@@ -61,9 +61,21 @@ Expected result:
 - **Where to stay** lists lodging from OpenStreetMap and search links (Airbnb, Vrbo, Booking.com, Expedia, Google Hotels) filled in with the dates, 2 guests, and a nightly price cap from the $1,500 budget.
 - Getting around and local tips come from Wikivoyage's Rome article.
 
-## Saved Posts Demo (Chicago)
+### Task 4: Things to do from saved TikTok posts (Chicago)
 
-Trinity can turn a traveler's saved TikTok and Instagram posts into places on the trip. The deployed app doesn't take uploads yet, so it uses one team member's own saved TikTok posts as a stand-in for "your saves". This is a trimmed `saves.json` in a private Cloud Storage bucket that keeps only each post's link, save date, and caption. Every traveler on the deployed app sees these same saves.
+Steps:
+1. Click **Chicago: pizza, architecture, and museums** (Chicago, Illinois, 10 to 14 days from today, "First time in Chicago. I want deep-dish pizza, an architecture walk, and museums.").
+2. Click **Check in and plan** and wait for the briefing.
+
+Expected result:
+- **Things to do** starts with a few places from saved TikTok posts, each marked as from a saved post and linked to it, followed by places for pizza, architecture, and museums.
+- The saved places show up whether or not they match the interests in the request (for example, a cocktail bar on a pizza and museums trip). See [Saved Posts](#saved-posts).
+- No saved place comes from a news post (an accident or a crime), and none is a bar or restaurant a caption named only to say where another place is.
+- A note may say that some places from saved posts were not found on the map near Chicago and were left out.
+
+## Saved Posts
+
+Trinity can turn a traveler's saved TikTok and Instagram posts into places on the trip. The deployed app doesn't take uploads yet, so it uses one team member's own saved TikTok posts as a stand-in for "your saves": a trimmed `saves.json` in a private Cloud Storage bucket that keeps only each post's link, save date, and caption. Every visitor to the deployed app sees these same saves.
 
 How saved posts become places:
 1. Code keeps the saved posts whose caption mentions the destination as typed: "Chicago, Illinois" matches posts that say "Chicago" (or "#chicagofood"). Posts that name the city come before posts that only name the state or country.
@@ -71,15 +83,7 @@ How saved posts become places:
 3. One model call reads the remaining captions and lists the places they name. It skips places named in news, and places named only to say where another place is (the bar a speakeasy hides behind).
 4. OpenStreetMap must find each place near the destination. A place the map can't confirm is left out and only counted, so no caption text reaches the page.
 
-**Saves are not filtered by interests.** If the destination has saved posts whose places pass these checks, they appear first under **Things to do**, whether or not they match the interests in the prompt. This is on purpose, so the feature always shows up in a demo: a trip about pizza and museums can still list a saved cocktail bar.
-
-Steps:
-1. Click **Chicago: pizza, architecture, and museums** (Chicago, Illinois, 10 to 14 days from today, "First time in Chicago. I want deep-dish pizza, an architecture walk, and museums.").
-2. Click **Check in and plan** and wait for the briefing.
-
-Expected result:
-- **Things to do** starts with a few places from saved TikTok posts, each marked as from a saved post and linked to it, followed by the pizza, architecture, and museum places.
-- A note may say that some places from saved posts were not found on the map near Chicago and were left out.
+Saves are not filtered by interests: if the destination has saved posts whose places pass these checks, they appear first under **Things to do**, whatever the request asks for. This is on purpose, so the feature always shows up in a demo.
 
 Other destinations with saved posts: Rome (Task 3), New York (type "New York, NYC" as the destination, since most of these posts say "NYC"), and San Francisco. Destinations with no matching saves, such as Tokyo, show interest places only.
 
