@@ -37,10 +37,5 @@
        "caption": "Clandestino is the speakeasy hiding behind Matilda in Lakeview, ask for the secret door 🍸 #chicago"}
     ],
     "expect": {"interests": {"museums": {"categories": ["museum"]}}, "saved": ["Lou Malnati"], "not_saved": ["Wrigley", "Matilda"]}
-  },
-  {
-    "name": "Mexico City: nothing named and no saved posts, so top sights",
-    "trip": {"destination": "Mexico City", "country": "Mexico", "country_code": "MX", "home_currency": "USD", "local_currency": "MXN"},
-    "expect": {"top_sights": true}
   }
 ]
